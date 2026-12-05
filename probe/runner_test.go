@@ -68,9 +68,9 @@ func alwaysFails() *fakePinger {
 
 var errConnRefused = &net.OpError{Op: "dial", Err: &os.SyscallError{Syscall: "connect", Err: syscall.ECONNREFUSED}}
 
-// fakePrinter implements printers.Printer and records how many times each
-// method was called, so tests can assert on the printer's involvement
-// without depending on any concrete printer implementation.
+// fakePrinter implements printers.Printer and records how many times the
+// methods tests care about were called, so tests can assert on the
+// printer's involvement without depending on any concrete printer.
 type fakePrinter struct {
 	mu sync.Mutex
 
@@ -78,15 +78,12 @@ type fakePrinter struct {
 	nameResolutionCalls int
 	successCalls        int
 	failureCalls        int
-	statsCalls          int
 	retryCalls          int
 	errorCalls          int
-	shutdownCalls       int
 	lastRetryTarget     string
 
-	// The ended uptime and downtime seen on the probe calls, which is where
-	// a printer now learns of them.
-	endedUptimes   []time.Duration
+	// The ended downtime seen on the success calls, which is where a
+	// printer now learns of it.
 	endedDowntimes []time.Duration
 }
 
@@ -112,21 +109,13 @@ func (f *fakePrinter) PrintProbeSuccess(s *stats.Statistics) {
 	}
 }
 
-func (f *fakePrinter) PrintProbeFailure(s *stats.Statistics) {
+func (f *fakePrinter) PrintProbeFailure(*stats.Statistics) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.failureCalls++
-
-	if s.EndedUptime != 0 {
-		f.endedUptimes = append(f.endedUptimes, s.EndedUptime)
-	}
 }
 
-func (f *fakePrinter) PrintStatistics(*stats.Statistics) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.statsCalls++
-}
+func (f *fakePrinter) PrintStatistics(*stats.Statistics) {}
 
 func (f *fakePrinter) PrintRetryingToResolve(hostname string) {
 	f.mu.Lock()
@@ -141,11 +130,7 @@ func (f *fakePrinter) PrintError(string, ...any) {
 	f.errorCalls++
 }
 
-func (f *fakePrinter) Shutdown(*stats.Statistics) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.shutdownCalls++
-}
+func (f *fakePrinter) Shutdown(*stats.Statistics) {}
 
 func (f *fakePrinter) snapshot() fakePrinter {
 	f.mu.Lock()
@@ -155,11 +140,8 @@ func (f *fakePrinter) snapshot() fakePrinter {
 		nameResolutionCalls: f.nameResolutionCalls,
 		successCalls:        f.successCalls,
 		failureCalls:        f.failureCalls,
-		statsCalls:          f.statsCalls,
 		retryCalls:          f.retryCalls,
 		errorCalls:          f.errorCalls,
-		shutdownCalls:       f.shutdownCalls,
-		endedUptimes:        f.endedUptimes,
 		endedDowntimes:      f.endedDowntimes,
 	}
 }
