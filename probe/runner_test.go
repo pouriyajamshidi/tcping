@@ -148,7 +148,7 @@ func (f *fakePrinter) snapshot() fakePrinter {
 
 // newTestRunner builds a Runner wired up with the given pinger and a fresh
 // fakePrinter/Statistics pair, ready for either the unit-level handle*
-// tests or a full Probe run.
+// tests or a full Run.
 func newTestRunner(pinger Pinger, cfg config.Config) (*Runner, *fakePrinter) {
 	printer := &fakePrinter{}
 	p := &Runner{
@@ -244,7 +244,7 @@ func TestHandleProbeFailure_ConsecutiveFailuresDoNotReprintUptime(t *testing.T) 
 		t.Error("EndedUptime = 0 on the failure that ended the uptime, want it filled in")
 	}
 
-	// Probe returns these to zero before every probe, so the second failure
+	// Run returns these to zero before every probe, so the second failure
 	// starts from a clean slate the way a real one does.
 	p.statistics.EndedUptime = 0
 
@@ -496,7 +496,7 @@ func TestFinalizeStatistics_NoProbesYetIsANoop(t *testing.T) {
 	}
 }
 
-// --- Probe (v1) -----------------------------------------------------------
+// --- Run -----------------------------------------------------------------
 
 func TestRun_StopsAfterProbesBeforeQuit(t *testing.T) {
 	pinger := alwaysSucceeds()
@@ -878,7 +878,7 @@ func TestRun_RetryResolveChangesTheActualDialTarget(t *testing.T) {
 	}
 }
 
-// --- Probe: immediate first probe --------------------------------------
+// --- Run: immediate first probe ----------------------------------------
 
 func TestRun_ProbesImmediatelyWithoutWaitingForFirstTick(t *testing.T) {
 	pinger := alwaysSucceeds()
@@ -920,7 +920,7 @@ func TestRun_ProbesBeforeQuitOfOneRunsOneProbe(t *testing.T) {
 
 // --- cancelled probes ---------------------------------------------------
 
-// TestProbe_CancelledProbeIsNotAFailure covers hitting Ctrl+C while a probe
+// TestRun_CancelledProbeIsNotAFailure covers hitting Ctrl+C while a probe
 // is in flight. The probe returns an error because we cancelled it, but it
 // must not be counted as a failure, or the run reports packet loss and a
 // downtime that never happened.
@@ -966,7 +966,7 @@ func TestRun_CancelledProbeIsNotAFailure(t *testing.T) {
 	}
 }
 
-// TestProbe_RealFailureStillCounts makes sure the cancellation check above
+// TestRun_RealFailureStillCounts makes sure the cancellation check above
 // only skips probes we cancelled, not genuine failures.
 func TestRun_RealFailureStillCounts(t *testing.T) {
 	ctx := t.Context()
