@@ -182,7 +182,7 @@ brew install pouriyajamshidi/tap/tcping
 ```bash
 cd /tmp &&
 ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/') &&
-curl -LO "https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-$ARCH.tar.gz" &&
+curl -fLO "https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-$ARCH.tar.gz" &&
 tar -xf "tcping-linux-$ARCH.tar.gz" &&
 sudo install tcping /usr/local/bin/ &&
 tcping --version
@@ -260,7 +260,7 @@ yay -S pj.tcping
 ```bash
 wget https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-freebsd-amd64.tar.gz
 # 或者在 Linux ARM64 机器上使用 cURL
-curl -LO https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-arm64.tar.gz
+curl -fLO https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-arm64.tar.gz
 ```
 
 解压并将可执行文件复制到您的系统 `PATH` 中，例如 `/usr/local/bin/`：
