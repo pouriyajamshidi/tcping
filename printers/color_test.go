@@ -72,8 +72,8 @@ func TestColorPrinter_ZoneIDInTargetIsNotTreatedAsAVerb(t *testing.T) {
 	}
 }
 
-// Without -I there is no source address to show, so -D has to leave the
-// "using" part out rather than print an empty one.
+// Without -I there is no source address to show, so --show-source-address has
+// to leave the "using" part out rather than print an empty one.
 func TestColorProbeWithoutASourceAddress(t *testing.T) {
 	p := NewColorPrinter(Config{WithSourceAddress: true})
 	s := &stats.Statistics{
