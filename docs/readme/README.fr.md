@@ -759,7 +759,7 @@ Nombre actuel de tickets ouverts : ![GitHub issues](https://img.shields.io/githu
 1. Créez une branche.
 1. Validez votre travail avec un commit.
 1. Ajoutez des tests.
-1. Lancez les tests avec `make test` et assurez-vous qu'ils réussissent.
+1. Lancez `make check` et assurez-vous qu'il réussit.
 1. Créez une pull request.
 
 Veillez à ce que votre pull request **ne couvre qu'un seul ticket ou une seule fonctionnalité** et ne traite pas deux sujets ou plus. Cela nous simplifie la relecture de votre pull request et aide à garder un historique git propre.

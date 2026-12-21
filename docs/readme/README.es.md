@@ -763,7 +763,7 @@ Número actual de issues abiertos: ![GitHub issues](https://img.shields.io/githu
 1. Crea una rama.
 1. Haz commit de tu trabajo.
 1. Añade tests.
-1. Ejecuta los tests con `make test` y asegúrate de que pasan.
+1. Ejecuta `make check` y asegúrate de que pasa.
 1. Crea un pull request
 
 Asegúrate de que tu pull request **solo cubre un issue o una función concreta** y no trata dos o más issues a la vez. Así nos resulta más fácil revisarlo y el historial de git se mantiene limpio.

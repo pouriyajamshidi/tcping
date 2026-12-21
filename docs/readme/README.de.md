@@ -759,7 +759,7 @@ Aktuelle Anzahl offener Issues: ![GitHub issues](https://img.shields.io/github/i
 1. Erstellen Sie einen Branch.
 1. Committen Sie Ihre Arbeit.
 1. Fügen Sie Tests hinzu.
-1. Führen Sie die Tests mit `make test` aus und stellen Sie sicher, dass sie erfolgreich sind.
+1. Führen Sie `make check` aus und stellen Sie sicher, dass es erfolgreich ist.
 1. Erstellen Sie einen Pull Request.
 
 Bitte stellen Sie sicher, dass Ihr Pull Request **nur ein bestimmtes Issue bzw. Feature abdeckt** und nicht zwei oder mehr Issues behandelt. Das macht es uns leichter, Ihren Pull Request zu prüfen, und hilft, die Git-Historie sauber zu halten.
