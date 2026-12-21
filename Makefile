@@ -32,7 +32,7 @@ REVIVE_VERSION := v1.17.1
 STATICCHECK_VERSION := 2026.2.2
 
 # Builds the Linux packages from nfpm.yaml. Pinned for the same reason.
-NFPM_VERSION := v2.48.0
+NFPM_VERSION := v2.49.2
 
 # The Nix targets run "nix" directly. On a machine that does not have Nix
 # installed, "make nix CONTAINER=1" and "make nix-update CONTAINER=1" run the
