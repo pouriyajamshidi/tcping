@@ -601,8 +601,9 @@ async def tcping(event: dict) -> None:
 
 All the events of a run go over one connection, which is kept open between
 probes rather than dialed again for each one. A server that is down or unhappy
-does not stop the probing: tcping says so once and keeps going, dropping the
-events it cannot deliver.
+does not stop the probing: tcping reports every failed send, keeps up to
+10,000 waiting events to try again when the server cannot be reached or returns
+a 5xx or 429, and drops the oldest (reporting how many) if the buffer fills up.
 
 ### Sending the results over OTLP or to InfluxDB
 

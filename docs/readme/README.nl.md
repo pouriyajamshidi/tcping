@@ -601,8 +601,10 @@ async def tcping(event: dict) -> None:
 
 Alle gebeurtenissen van een run gaan over één verbinding, die tussen de
 probes open blijft in plaats van voor elke probe opnieuw te worden opgezet. Een server die uit staat of problemen heeft
-stopt het testen niet: tcping meldt het één keer en gaat door, en laat de
-gebeurtenissen vallen die het niet kan afleveren.
+stopt het testen niet: tcping meldt elke mislukte verzending, bewaart tot
+10.000 wachtende gebeurtenissen om het opnieuw te proberen wanneer de server
+onbereikbaar is of een 5xx of 429 teruggeeft, en laat de oudste vallen (met
+het aantal) als de buffer vol raakt.
 
 ### De resultaten versturen via OTLP of naar InfluxDB
 

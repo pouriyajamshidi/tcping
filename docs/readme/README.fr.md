@@ -603,8 +603,10 @@ async def tcping(event: dict) -> None:
 
 Tous les événements d'une exécution passent par une seule connexion, qui reste ouverte entre
 les sondes au lieu d'être recomposée pour chacune. Un serveur arrêté ou en difficulté
-n'interrompt pas les sondes : tcping le signale une fois et continue, en abandonnant les
-événements qu'il ne peut pas remettre.
+n'interrompt pas les sondes : tcping signale chaque envoi échoué, conserve
+jusqu'à 10 000 événements en attente pour réessayer lorsque le serveur est
+injoignable ou renvoie un 5xx ou 429, et abandonne les plus anciens (en
+indiquant combien) si le tampon est plein.
 
 ### Envoyer les résultats par OTLP ou vers InfluxDB
 
