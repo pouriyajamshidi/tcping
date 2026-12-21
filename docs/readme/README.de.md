@@ -603,8 +603,10 @@ async def tcping(event: dict) -> None:
 
 Alle Ereignisse eines Laufs gehen über eine Verbindung, die zwischen den
 Probes offen gehalten und nicht für jeden neu aufgebaut wird. Ein Server, der ausgefallen oder gestört ist,
-hält die Probes nicht an: tcping meldet es einmal und macht weiter, wobei
-Ereignisse, die es nicht zustellen kann, verworfen werden.
+hält die Probes nicht an: tcping meldet jedes fehlgeschlagene Senden, behält
+bis zu 10.000 wartende Ereignisse, um es bei nicht erreichbarem Server oder
+einem 5xx bzw. 429 erneut zu versuchen, und verwirft die ältesten (mit Angabe
+der Anzahl), wenn der Puffer voll ist.
 
 ### Die Ergebnisse per OTLP oder an InfluxDB senden
 

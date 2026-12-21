@@ -606,8 +606,10 @@ async def tcping(event: dict) -> None:
 
 Todos los eventos de una ejecución van por una sola conexión, que se mantiene
 abierta entre sondeos en lugar de abrirse de nuevo para cada uno. Un servidor
-caído o que da errores no detiene los sondeos: tcping lo avisa una vez y sigue,
-descartando los eventos que no puede entregar.
+caído o que da errores no detiene los sondeos: tcping informa cada envío
+fallido, guarda hasta 10.000 eventos en espera para reintentarlos cuando no
+se puede alcanzar el servidor o devuelve un 5xx o 429, y descarta los más
+antiguos (indicando cuántos) si el búfer se llena.
 
 ### Enviar los resultados por OTLP o a InfluxDB
 
