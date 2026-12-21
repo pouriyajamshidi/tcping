@@ -105,8 +105,8 @@ func ProcessUserInput() (config.Config, printers.Config) {
 	f.validate()
 
 	// The target says which protocol to speak: an http(s):// URL selects an
-	// HTTP probe, anything else is a TCP one given as "host port" or
-	// "host:port".
+	// HTTP probe, udp:// selects a UDP probe, and tcp:// or no scheme selects
+	// a TCP probe given as "host port" or "host:port".
 	target, err := parseTarget(flag.Args())
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
