@@ -757,7 +757,7 @@ Huidig aantal openstaande issues: ![GitHub issues](https://img.shields.io/github
 1. Maak een branch.
 1. Commit uw werk.
 1. Voeg tests toe.
-1. Voer de tests uit met `make test` en zorg dat ze slagen.
+1. Voer `make check` uit en zorg dat het slaagt.
 1. Maak een pull request.
 
 Zorg ervoor dat uw pull request **maar één specifiek issue of één functie behandelt** en niet twee of meer. Dat maakt het voor ons makkelijker om uw pull request te beoordelen en helpt de git-geschiedenis netjes te houden.
