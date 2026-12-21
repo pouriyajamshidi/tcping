@@ -309,7 +309,7 @@ func TestValidateRejectsFlagsThatDoNotGoTogether(t *testing.T) {
 		{
 			name:  "pretty without JSON",
 			flags: flags{prettyJSON: true, intervalBetweenProbes: 1},
-			want:  "--pretty has no effect without the -j flag",
+			want:  "--pretty has no effect without -j or --json-url",
 		},
 		{
 			name:  "omitting statistics that go to a database",

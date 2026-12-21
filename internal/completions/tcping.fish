@@ -32,7 +32,7 @@ complete -c tcping -l no-stats -d 'Do not show the statistics when the program e
 complete -c tcping -s v -d 'Show all the details an HTTP(S) or UDP probe collects'
 
 complete -c tcping -s j -d 'Output in JSON format'
-complete -c tcping -l pretty -d 'Prettify the JSON output. No effect without -j'
+complete -c tcping -l pretty -d 'Prettify the JSON output. No effect without -j or --json-url'
 complete -c tcping -l json-url -x -d 'Send the JSON output to an HTTP server instead of printing it'
 complete -c tcping -l json-server -d 'Do not probe. Print the JSON events posted to the given host and port'
 complete -c tcping -l csv -r -F -d 'Store the output in a CSV file'

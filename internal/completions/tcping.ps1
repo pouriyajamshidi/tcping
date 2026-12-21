@@ -65,7 +65,7 @@ Register-ArgumentCompleter -Native -CommandName tcping, tcping.exe -ScriptBlock 
 	$flags['-v'] = 'Show all the details an HTTP(S) or UDP probe collects'
 
 	$flags['-j'] = 'Output in JSON format'
-	$flags['--pretty'] = 'Prettify the JSON output. No effect without -j'
+	$flags['--pretty'] = 'Prettify the JSON output. No effect without -j or --json-url'
 	$flags['--json-url'] = 'Send the JSON output to an HTTP server instead of printing it'
 	$flags['--json-server'] = 'Do not probe. Print the JSON events posted to the given host and port'
 	$flags['--csv'] = 'Store the output in a CSV file'
