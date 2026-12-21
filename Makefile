@@ -221,7 +221,7 @@ test:
 
 container:
 	@echo "[+] Building container image"
-	@docker build -t tcping:latest .
+	@docker build -t tcping:$(VERSION) .
 
 # Build the flake, which is what a Nix user gets from "nix build" or
 # "nix run github:pouriyajamshidi/tcping". Nix only sees files that git knows
