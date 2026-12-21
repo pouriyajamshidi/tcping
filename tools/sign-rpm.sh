@@ -40,7 +40,7 @@ docker run --rm --interactive \
 	--volume "$RPM_DIR:/rpm" \
 	--volume "$GPG_KEY:/key/gpg.asc:ro" \
 	--env "OWNER=$(id -u):$(id -g)" \
-	debian:stable bash -s <<'EOF'
+	debian:13 bash -s <<'EOF'
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq

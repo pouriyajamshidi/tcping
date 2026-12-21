@@ -65,7 +65,7 @@ echo "[+] Updating the repository in $REPO_DIR"
 # The containers below write as root. They hand the tree back when they are
 # done, but a run that died halfway leaves files this user cannot delete.
 if [ -d "$REPO_DIR" ] && [ "$(id -u)" != 0 ]; then
-	docker run --rm --volume "$REPO_DIR:/repo" alpine:3.22 \
+	docker run --rm --volume "$REPO_DIR:/repo" alpine:3.24 \
 		chown -R "$(id -u):$(id -g)" /repo
 fi
 
@@ -98,7 +98,7 @@ docker run --rm --interactive \
 	--env "REPO_NAME=$REPO_NAME" \
 	--env "REPO_URL=$REPO_URL" \
 	--env "OWNER=$(id -u):$(id -g)" \
-	debian:stable bash -s <<'EOF'
+	debian:13 bash -s <<'EOF'
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
@@ -172,7 +172,7 @@ docker run --rm --interactive \
 	--env "KEY=/key/$(basename "$APK_KEY")" \
 	--env "KEY_NAME=$REPO_NAME.rsa.pub" \
 	--env "OWNER=$(id -u):$(id -g)" \
-	alpine:3.22 sh -s <<'EOF'
+	alpine:3.24 sh -s <<'EOF'
 set -eu
 apk add --no-cache abuild openssl >/dev/null
 
