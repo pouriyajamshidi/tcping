@@ -182,7 +182,7 @@ brew install pouriyajamshidi/tap/tcping
 ```bash
 cd /tmp &&
 ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/') &&
-curl -LO "https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-$ARCH.tar.gz" &&
+curl -fLO "https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-$ARCH.tar.gz" &&
 tar -xf "tcping-linux-$ARCH.tar.gz" &&
 sudo install tcping /usr/local/bin/ &&
 tcping --version
@@ -261,7 +261,7 @@ Alpine 키로 서명되어 있지 않기 때문입니다.
 ```bash
 wget https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-freebsd-amd64.tar.gz
 # 또는 Linux ARM64 컴퓨터에서 cURL을 사용하는 경우
-curl -LO https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-arm64.tar.gz
+curl -fLO https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-arm64.tar.gz
 ```
 
 압축을 풀고 실행 파일을 `/usr/local/bin/` 같은 시스템 `PATH`에 복사하세요.

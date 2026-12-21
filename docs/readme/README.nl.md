@@ -184,7 +184,7 @@ Plak het volgende in uw terminal om het nieuwste bestand voor uw architectuur op
 ```bash
 cd /tmp &&
 ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/') &&
-curl -LO "https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-$ARCH.tar.gz" &&
+curl -fLO "https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-$ARCH.tar.gz" &&
 tar -xf "tcping-linux-$ARCH.tar.gz" &&
 sudo install tcping /usr/local/bin/ &&
 tcping --version
@@ -264,7 +264,7 @@ Download het bestand voor uw besturingssysteem en architectuur:
 ```bash
 wget https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-freebsd-amd64.tar.gz
 # Of voor Linux-ARM64-computers en met cURL
-curl -LO https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-arm64.tar.gz
+curl -fLO https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-arm64.tar.gz
 ```
 
 Pak het uit en kopieer het uitvoerbare bestand naar het `PATH` van uw systeem, bijvoorbeeld `/usr/local/bin/`:

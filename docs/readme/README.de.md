@@ -184,7 +184,7 @@ Fügen Sie Folgendes in Ihr Terminal ein, um die neueste Binärdatei für Ihre A
 ```bash
 cd /tmp &&
 ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/') &&
-curl -LO "https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-$ARCH.tar.gz" &&
+curl -fLO "https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-$ARCH.tar.gz" &&
 tar -xf "tcping-linux-$ARCH.tar.gz" &&
 sudo install tcping /usr/local/bin/ &&
 tcping --version
@@ -264,7 +264,7 @@ Laden Sie die Datei für Ihr jeweiliges Betriebssystem und Ihre Architektur heru
 ```bash
 wget https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-freebsd-amd64.tar.gz
 # Oder für Linux-ARM64-Rechner und mit cURL
-curl -LO https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-arm64.tar.gz
+curl -fLO https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-arm64.tar.gz
 ```
 
 Entpacken Sie sie und kopieren Sie die ausführbare Datei in Ihren System-`PATH`, zum Beispiel nach `/usr/local/bin/`:
