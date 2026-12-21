@@ -308,7 +308,7 @@ which you get with `nix develop`.
 
 - Using `go install`:
 
-  > This requires at least go version `1.27.4`
+  > This requires at least go version `1.27.5`
 
   ```bash
   go install github.com/pouriyajamshidi/tcping/v3@latest
