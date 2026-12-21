@@ -276,7 +276,7 @@ func registerFlags() *flags {
 		"pretty",
 		false,
 		`Prettify the JSON output.
-		No effect without the '-j' flag.`)
+		No effect without the '-j' or '-json-url' flag.`)
 
 	flag.StringVar(&f.jsonURL,
 		"json-url",
@@ -384,7 +384,7 @@ func (f *flags) validate() {
 	}
 
 	if f.prettyJSON && !f.outputJSON && f.jsonURL == "" {
-		fmt.Fprintln(os.Stderr, "--pretty has no effect without the -j flag")
+		fmt.Fprintln(os.Stderr, "--pretty has no effect without -j or --json-url")
 		usage()
 	}
 
