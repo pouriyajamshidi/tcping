@@ -241,8 +241,8 @@ func TestColorPiecesGoToTheGivenWriter(t *testing.T) {
 	var msg strings.Builder
 
 	out := captureColoredStdout(t, func() {
-		printRed(&msg, "%d down", 3)
-		printGreen(&msg, "%s", "")
+		fprintRed(&msg, "%d down", 3)
+		fprintGreen(&msg, "%s", "")
 	})
 
 	if out != "" {

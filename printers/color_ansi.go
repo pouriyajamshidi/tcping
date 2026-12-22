@@ -49,14 +49,24 @@ func (c ansi) Fprintf(w io.Writer, format string, args ...any) {
 	fmt.Fprint(w, string(c)+msg+resetCode)
 }
 
-// Color function aliases to use when printing information
+// Printf writes the text to the terminal in the color.
+func (c ansi) Printf(format string, args ...any) {
+	c.Fprintf(os.Stdout, format, args...)
+}
+
+// Color function aliases to use when printing information. Like in fmt, the
+// ones starting with an f take the writer to print to.
 var (
-	printCyan        = ansi(cyanCode).Fprintf
-	printLightCyan   = ansi(lightCyanCode).Fprintf
-	printGreen       = ansi(greenCode).Fprintf
-	printLightGreen  = ansi(lightGreenCode).Fprintf
-	printYellow      = ansi(yellowCode).Fprintf
-	printLightYellow = ansi(lightYellowCode).Fprintf
-	printRed         = ansi(redCode).Fprintf
-	printLightBlue   = ansi(lightBlueCode).Fprintf
+	printLightCyan   = ansi(lightCyanCode).Printf
+	printLightGreen  = ansi(lightGreenCode).Printf
+	printLightYellow = ansi(lightYellowCode).Printf
+	printRed         = ansi(redCode).Printf
+	printLightBlue   = ansi(lightBlueCode).Printf
+
+	fprintCyan        = ansi(cyanCode).Fprintf
+	fprintGreen       = ansi(greenCode).Fprintf
+	fprintYellow      = ansi(yellowCode).Fprintf
+	fprintLightYellow = ansi(lightYellowCode).Fprintf
+	fprintRed         = ansi(redCode).Fprintf
+	fprintLightBlue   = ansi(lightBlueCode).Fprintf
 )
