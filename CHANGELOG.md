@@ -23,7 +23,7 @@
 - build: ship a Nix flake, so `nix run github:pouriyajamshidi/tcping` works without installing anything. The version is read from `internal/version/version.go` like everywhere else, `make nix-update` refreshes the module hash after a dependency change, and a workflow builds the flake on every pull request so it cannot go stale unnoticed
 - build: add `staticcheck`, and a single `make check` target that runs the formatting and `go fix` checks, `go vet`, revive, staticcheck and the tests, which is what the workflows run too. It only reports: `make format` and `make fix` are what rewrite your files, so a pull request that skipped them cannot go green
 - improvement: make print statistics (when the **Enter** key is pressed) snappy. No more waiting when using high probe intervals
-- improvement: when the `-I` flag is used, show the interface name on probe **failures** too
+- improvement: when the `-I` flag is used, `--show-source-address` shows the source IP address on probe **failures** too. The port is left out, since a probe that never connected has none to report
 - improvement: the summary now has an `outages` line counting the separate down periods of the run, so a total downtime larger than the longest outage explains itself. The JSON, CSV, SQLite, InfluxDB and OTLP outputs carry it too
 - improvement: refuse more than one output destination (`-j`/`--json-url`, `--sqlite`, `--csv`, `--otlp`, `--influxdb`) instead of silently using only one of them
 - improvement: a second **Ctrl+C** quits right away instead of waiting for the final statistics to be printed or sent
