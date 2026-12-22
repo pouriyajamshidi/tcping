@@ -593,6 +593,7 @@ async def tcping(event: dict) -> None:
 tcping は失敗した送信を毎回報告し、サーバーに接続できないか 5xx または 429 を
 返したときに再試行できるよう最大 10,000 件のイベントを保持します。
 バッファがいっぱいになると古いイベントから捨て、捨てた件数を報告します。
+保持する件数は `--max-unsent` で変えられます。
 
 ### OTLP や InfluxDB に送る
 
@@ -719,6 +720,7 @@ tcping www.example.com 443 --otlp http://localhost:4318 --source-label brussels
 | `--influxdb-token <token>`   |            | InfluxDB の API トークン。`--influxdb` を使うときは必須。シェルの履歴に残らないよう、`INFLUXDB_TOKEN` 環境変数に入れることもできる                                                                                                 |
 | `--stats-interval <seconds>` | `10`       | OTLP エンドポイントや InfluxDB へ統計情報を送る頻度。`--otlp` も `--influxdb` もないと効果なし                                                                                                                                     |
 | `--send-interval <seconds>`  | `5`        | OTLP エンドポイントや InfluxDB へ結果を送る頻度。前回の送信以降の結果をまとめて送る。`--otlp` も `--influxdb` もないと効果なし                                                                                                     |
+| `--max-unsent <n>`           | `10000`    | 送り先のサーバーが落ちている間に保持する結果の数。超えると古いものから捨てる。1 回のプローブは約 1 件、OTLP では 4 件以上。10,000 件ごとに約 5 MB のメモリを使う。`--json-url`、`--otlp`、`--influxdb` のどれもないと効果なし      |
 | `--source-label <name>`      | ホスト名   | `JSON` イベントと、OTLP や InfluxDB へ送るメトリクスの中で、このマシンの名前を決める。同じターゲットをプローブする複数のマシンを区別できる。ほかへ送る結果では、指定がなければホスト名が付く。そのマシンに残る出力には何も付かない |
 
 ### HTTP(S) と UDP

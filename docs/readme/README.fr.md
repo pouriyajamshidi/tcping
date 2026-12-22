@@ -606,7 +606,8 @@ les sondes au lieu d'être recomposée pour chacune. Un serveur arrêté ou en d
 n'interrompt pas les sondes : tcping signale chaque envoi échoué, conserve
 jusqu'à 10 000 événements en attente pour réessayer lorsque le serveur est
 injoignable ou renvoie un 5xx ou 429, et abandonne les plus anciens (en
-indiquant combien) si le tampon est plein.
+indiquant combien) si le tampon est plein. `--max-unsent` change le nombre
+d'événements conservés.
 
 ### Envoyer les résultats par OTLP ou vers InfluxDB
 
@@ -737,6 +738,7 @@ tirets, donc `-c 5` et `--c 5` sont la même option.
 | `--influxdb-token <token>`   |            | Jeton d'API InfluxDB. Obligatoire avec `--influxdb`. Peut aussi être donné dans la variable d'environnement `INFLUXDB_TOKEN`, ce qui le garde hors de l'historique de votre shell                                                                                                                          |
 | `--stats-interval <seconds>` | `10`       | Fréquence d'envoi des statistiques au point de terminaison OTLP ou à InfluxDB. Sans effet sans `--otlp` ou `--influxdb`                                                                                                                                                                                    |
 | `--send-interval <seconds>`  | `5`        | Fréquence d'envoi des résultats au point de terminaison OTLP ou à InfluxDB. Tout ce qui s'est accumulé depuis le dernier envoi part ensemble. Sans effet sans `--otlp` ou `--influxdb`                                                                                                                     |
+| `--max-unsent <n>`           | `10000`    | Nombre de résultats à garder tant que le serveur de destination est arrêté. Au-delà, les plus anciens sont abandonnés. Une sonde donne environ un résultat, ou 4 et plus par OTLP. 10 000 résultats prennent environ 5 Mo de mémoire. Sans effet sans `--json-url`, `--otlp` ou `--influxdb`               |
 | `--source-label <name>`      | nom d'hôte | Nommer cette machine dans les événements `JSON` et dans les métriques envoyées par OTLP ou vers InfluxDB, pour distinguer plusieurs machines qui sondent la même cible. Les résultats envoyés ailleurs portent le nom d'hôte quand ce n'est pas indiqué ; la sortie qui reste sur la machine ne porte rien |
 
 ### HTTP(S) et UDP

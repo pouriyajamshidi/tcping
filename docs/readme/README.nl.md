@@ -604,7 +604,8 @@ probes open blijft in plaats van voor elke probe opnieuw te worden opgezet. Een 
 stopt het testen niet: tcping meldt elke mislukte verzending, bewaart tot
 10.000 wachtende gebeurtenissen om het opnieuw te proberen wanneer de server
 onbereikbaar is of een 5xx of 429 teruggeeft, en laat de oudste vallen (met
-het aantal) als de buffer vol raakt.
+het aantal) als de buffer vol raakt. `--max-unsent` verandert hoeveel er worden
+bewaard.
 
 ### De resultaten versturen via OTLP of naar InfluxDB
 
@@ -735,6 +736,7 @@ streepjes, dus `-c 5` en `--c 5` zijn dezelfde flag.
 | `--influxdb-token <token>`   |           | InfluxDB-API-token. Verplicht bij `--influxdb`. Kan ook in de omgevingsvariabele `INFLUXDB_TOKEN` worden gegeven, wat het uit uw shell-geschiedenis houdt                                                                                                                                                                       |
 | `--stats-interval <seconds>` | `10`      | Hoe vaak de statistieken naar het OTLP-eindpunt of InfluxDB worden gestuurd. Geen effect zonder `--otlp` of `--influxdb`                                                                                                                                                                                                        |
 | `--send-interval <seconds>`  | `5`       | Hoe vaak de resultaten naar het OTLP-eindpunt of InfluxDB worden gestuurd. Alles sinds de vorige keer gaat samen mee. Geen effect zonder `--otlp` of `--influxdb`                                                                                                                                                               |
+| `--max-unsent <n>`           | `10000`   | Hoeveel resultaten worden bewaard zolang de ontvangende server uit staat. Daarboven vallen de oudste weg. Een probe is ongeveer één resultaat, of 4 en meer via OTLP. Elke 10.000 kosten ongeveer 5 MB geheugen. Geen effect zonder `--json-url`, `--otlp` of `--influxdb`                                                      |
 | `--source-label <name>`      | hostnaam  | Deze computer een naam geven in de `JSON`-gebeurtenissen en in de metrics die via OTLP of naar InfluxDB worden gestuurd, zodat meerdere computers die hetzelfde doel testen te onderscheiden zijn. Resultaten die elders heen gaan dragen de hostnaam als dit niet is opgegeven; uitvoer die op de computer blijft draagt niets |
 
 ### HTTP(S) en UDP

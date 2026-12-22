@@ -582,6 +582,7 @@ async def tcping(event: dict) -> None:
 而不是每次都重新建立。服务器宕机或出问题不会中断探测：tcping 会报告每一次发送失败，最多在内存中保留
 10,000 个待发送事件以便在服务器无法连接或返回 5xx、429 时重试，
 如果缓冲区满了，则会丢弃最旧的事件并报告丢弃了多少个。
+`--max-unsent` 可以更改保留的数量。
 
 ### 通过 OTLP 或发送到 InfluxDB
 
@@ -707,6 +708,7 @@ OpenTelemetry Collector 和 InfluxDB 环境（包含 Grafana 和 tcping，一条
 | `--influxdb-token <token>`   |        | InfluxDB API 令牌。使用 `--influxdb` 时必需。也可以放在 `INFLUXDB_TOKEN` 环境变量中，避免它出现在 shell 历史记录里                                                            |
 | `--stats-interval <seconds>` | `10`   | 向 OTLP 端点或 InfluxDB 发送统计信息的频率。没有 `--otlp` 或 `--influxdb` 时无效                                                                                              |
 | `--send-interval <seconds>`  | `5`    | 向 OTLP 端点或 InfluxDB 发送结果的频率。上次发送之后的所有结果会一起发送。没有 `--otlp` 或 `--influxdb` 时无效                                                                |
+| `--max-unsent <n>`           | `10000` | 接收结果的服务器宕机时最多保留多少条结果，超出后丢弃最旧的。一次探测约为一条结果，OTLP 为 4 条或更多。每 10,000 条约占 5 MB 内存。没有 `--json-url`、`--otlp` 或 `--influxdb` 时无效 |
 | `--source-label <name>`      | 主机名 | 在 `JSON` 事件以及通过 OTLP 或发送到 InfluxDB 的指标中为这台机器命名，以便区分探测同一目标的多台机器。发送到其他地方的结果在未指定时带有主机名；留在本机的输出则不带任何标识  |
 
 ### HTTP(S) 和 UDP

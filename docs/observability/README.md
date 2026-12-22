@@ -149,6 +149,13 @@ with a 5xx or a 429, tcping keeps up to 10,000 metrics and sends them once it
 is back, dropping the oldest past that and saying so. Whatever is still
 waiting when tcping exits is sent before it quits.
 
+`--max-unsent` changes how many are kept. At one probe a second, 10,000 last
+between a quarter of an hour and half an hour over OTLP, where every probe is
+several metrics, and more than two hours with InfluxDB, where a probe is one
+line. Each 10,000 take about 5 MB of memory over OTLP and 2 MB with InfluxDB.
+Raise it too if you set a long `--send-interval`, since everything between two
+sends has to fit.
+
 The statistics carry the packet loss, the minimum, average, maximum and mean
 deviation of the latency, the total uptime and downtime, the longest streak of
 each and when it ran from and to, when the last successful and unsuccessful

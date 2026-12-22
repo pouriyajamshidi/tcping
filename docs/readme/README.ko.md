@@ -596,6 +596,7 @@ async def tcping(event: dict) -> None:
 tcping은 실패한 전송을 매번 보고하고, 서버에 닿을 수 없거나 5xx 또는 429를
 반환할 때 다시 시도할 수 있도록 최대 10,000개의 이벤트를 보관합니다.
 버퍼가 가득 차면 오래된 이벤트부터 버리고 그 수를 보고합니다.
+보관할 개수는 `--max-unsent`로 바꿀 수 있습니다.
 
 ### OTLP 또는 InfluxDB로 결과 보내기
 
@@ -722,6 +723,7 @@ OpenTelemetry Collector, InfluxDB 환경은
 | `--influxdb-token <token>`   |             | InfluxDB API 토큰. `--influxdb`와 함께 쓸 때 필수. shell 기록에 남지 않도록 `INFLUXDB_TOKEN` 환경 변수로 줄 수도 있음                                                                                                                                  |
 | `--stats-interval <seconds>` | `10`        | OTLP 엔드포인트나 InfluxDB로 통계를 보내는 주기. `--otlp`나 `--influxdb` 없이는 효과 없음                                                                                                                                                              |
 | `--send-interval <seconds>`  | `5`         | OTLP 엔드포인트나 InfluxDB로 결과를 보내는 주기. 마지막 전송 이후 쌓인 결과를 한꺼번에 보냄. `--otlp`나 `--influxdb` 없이는 효과 없음                                                                                                                  |
+| `--max-unsent <n>`           | `10000`     | 결과를 받는 서버가 다운된 동안 보관할 결과 수. 넘으면 오래된 것부터 버림. 프로브 한 번은 결과 약 1개, OTLP는 4개 이상. 10,000개마다 메모리를 약 5 MB 사용. `--json-url`, `--otlp`, `--influxdb` 없이는 효과 없음                                       |
 | `--source-label <name>`      | 호스트 이름 | `JSON` 이벤트와 OTLP 또는 InfluxDB로 보내는 메트릭에서 이 컴퓨터의 이름을 지정하여, 같은 대상을 프로브하는 여러 컴퓨터를 구별할 수 있게 함. 다른 곳으로 보내는 결과는 지정하지 않으면 호스트 이름이 붙고, 그 컴퓨터에 남는 출력에는 아무것도 붙지 않음 |
 
 ### HTTP(S)와 UDP

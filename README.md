@@ -604,6 +604,7 @@ probes rather than dialed again for each one. A server that is down or unhappy
 does not stop the probing: tcping reports every failed send, keeps up to
 10,000 waiting events to try again when the server cannot be reached or returns
 a 5xx or 429, and drops the oldest (reporting how many) if the buffer fills up.
+`--max-unsent` changes how many it keeps.
 
 ### Sending the results over OTLP or to InfluxDB
 
@@ -734,6 +735,7 @@ dashes, so `-c 5` and `--c 5` are the same flag.
 | `--influxdb-token <token>`   |          | InfluxDB API token. Required with `--influxdb`. Can also be given in the `INFLUXDB_TOKEN` environment variable, which keeps it out of your shell history                                                                                                                                 |
 | `--stats-interval <seconds>` | `10`     | How often to send the statistics to the OTLP endpoint or InfluxDB. No effect without `--otlp` or `--influxdb`                                                                                                                                                                            |
 | `--send-interval <seconds>`  | `5`      | How often to send the results to the OTLP endpoint or InfluxDB. Everything since the last send goes out together. No effect without `--otlp` or `--influxdb`                                                                                                                             |
+| `--max-unsent <n>`           | `10000`  | How many results to keep while the server they are sent to is down. Past that the oldest are dropped. A probe is about one result, or 4 and more over OTLP. Each 10,000 take about 5 MB of memory. No effect without `--json-url`, `--otlp` or `--influxdb`                              |
 | `--source-label <name>`      | hostname | Name this machine in the `JSON` events and in the metrics sent over OTLP or to InfluxDB, so that several machines probing the same target can be told apart. Results that are sent elsewhere carry the hostname when this is not given; output that stays on the machine carries nothing |
 
 ### HTTP(S) and UDP
