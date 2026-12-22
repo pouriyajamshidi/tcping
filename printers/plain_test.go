@@ -77,30 +77,13 @@ func TestPlainPrintStart(t *testing.T) {
 }
 
 func TestPlainPrintNameResolutionDuration(t *testing.T) {
-	t.Run("prints on its own line", func(t *testing.T) {
-		out := captureStdout(t, func() {
-			NewPlainPrinter(Config{}).PrintNameResolutionDuration(plainTestStats())
-		})
-
-		if out != "Resolved in 12.000 ms\n" {
-			t.Errorf("output = %q", out)
-		}
+	out := captureStdout(t, func() {
+		NewPlainPrinter(Config{}).PrintNameResolutionDuration(plainTestStats())
 	})
 
-	// The probe line carries the resolution time itself when the hostname
-	// was resolved for that probe, so a second line would repeat it.
-	t.Run("stays quiet when the probe line already says it", func(t *testing.T) {
-		s := plainTestStats()
-		s.ResolvedThisProbe = true
-
-		out := captureStdout(t, func() {
-			NewPlainPrinter(Config{}).PrintNameResolutionDuration(s)
-		})
-
-		if out != "" {
-			t.Errorf("output = %q, want nothing", out)
-		}
-	})
+	if out != "Resolved in 12.000 ms\n" {
+		t.Errorf("output = %q", out)
+	}
 }
 
 func TestPlainPrintProbeSuccess(t *testing.T) {

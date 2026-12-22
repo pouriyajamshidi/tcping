@@ -3,6 +3,7 @@ package printers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -513,6 +514,125 @@ func TestRunTranscript_CSVResolvedInColumn(t *testing.T) {
 		if _, err := strconv.ParseFloat(value, 64); err != nil {
 			t.Errorf("row %d has %q as its lookup time: %v", i+1, value, rows[i+1])
 		}
+	}
+}
+
+// The terminal shows the time each lookup took on the probe line with
+// --resolve-every-probe, and on a line of its own with -r.
+func TestRunTranscript_ResolvedIn(t *testing.T) {
+	// A literal IP is looked up without asking a DNS server.
+	resolver, err := dns.NewResolver("", time.Second, false, false, nic.NetworkInterface{})
+	if err != nil {
+		t.Fatalf("dns.NewResolver() failed: %v", err)
+	}
+
+	everyProbe := scriptedRun{printer: NewPlainPrinter(Config{}), hostname: "127.0.0.1", outcomes: []bool{true, false, true}, resolver: resolver}.run(t)
+
+	want := strings.Join([]string{
+		"Probing 127.0.0.1 on port 443 over TCP (resolved in <duration>)",
+		"Reply from 127.0.0.1 (127.0.0.1) on port 443 TCP_conn=1 time=<duration> (resolved in <duration>)",
+		"No reply from 127.0.0.1 (127.0.0.1) on port 443 TCP_conn=1 (resolved in <duration>) (after <duration> of uptime)",
+		"Reply from 127.0.0.1 (127.0.0.1) on port 443 TCP_conn=1 time=<duration> (resolved in <duration>) (after <duration> of downtime)",
+	}, "\n") + "\n"
+
+	if got := probeLines(everyProbe); got != want {
+		t.Errorf("transcript =\n%s\nwant =\n%s", got, want)
+	}
+
+	retry := scriptedRun{printer: NewPlainPrinter(Config{}), hostname: "127.0.0.1", outcomes: []bool{false, true}, resolver: resolver, retryResolveAfter: 1}.run(t)
+
+	want = strings.Join([]string{
+		"Probing 127.0.0.1 on port 443 over TCP (resolved in <duration>)",
+		"No reply from 127.0.0.1 (93.184.216.34) on port 443 TCP_conn=1",
+		"Retrying to resolve 127.0.0.1",
+		"Resolved in <duration>",
+		"Reply from 127.0.0.1 (127.0.0.1) on port 443 TCP_conn=1 time=<duration> (after <duration> of downtime)",
+	}, "\n") + "\n"
+
+	if got := probeLines(retry); got != want {
+		t.Errorf("transcript =\n%s\nwant =\n%s", got, want)
+	}
+}
+
+// The outputs meant for programs carry the time of every lookup, whether it
+// was made for a probe or by -r.
+func TestRunTranscript_LookupTimeReachesEveryOutput(t *testing.T) {
+	// A literal IP is looked up without asking a DNS server.
+	resolver, err := dns.NewResolver("", time.Second, false, false, nic.NetworkInterface{})
+	if err != nil {
+		t.Fatalf("dns.NewResolver() failed: %v", err)
+	}
+
+	// Each one runs and returns everything that was printed or sent.
+	outputs := []struct {
+		name       string
+		everyProbe string
+		retry      string
+		run        func(t *testing.T, r scriptedRun) string
+	}{
+		{
+			name:       "JSON",
+			everyProbe: `"success":(true|false),[^\n]*"nameResolutionDurationMs":"`,
+			retry:      `"type":"nameResolution"`,
+			run: func(t *testing.T, r scriptedRun) string {
+				return captureStdout(t, func() {
+					r.printer = jsonTestPrinter(t, Config{})
+					r.run(t)
+				})
+			},
+		},
+		{
+			name:       "OTLP",
+			everyProbe: `tcping_name_resolution_milliseconds`,
+			retry:      `tcping_name_resolution_milliseconds`,
+			run: func(t *testing.T, r scriptedRun) string {
+				var payloads []otlpPayload
+				server := otlpStatusServer(t, nil, &payloads)
+				defer server.Close()
+
+				printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL})
+				if err != nil {
+					t.Fatal(err)
+				}
+				r.printer = printer
+				r.run(t)
+
+				return fmt.Sprintf("%+v", payloads)
+			},
+		},
+		{
+			name:       "InfluxDB",
+			everyProbe: `tcping_name_resolution,[^\n]* duration_ms=`,
+			retry:      `tcping_name_resolution,[^\n]* duration_ms=`,
+			run: func(t *testing.T, r scriptedRun) string {
+				var writes [][]string
+				server := influxDBServer(t, &writes)
+				defer server.Close()
+
+				printer, err := NewInfluxDBPrinter(influxDBTestConfig(server.URL))
+				if err != nil {
+					t.Fatal(err)
+				}
+				r.printer = printer
+				r.run(t)
+
+				return strings.Join(slices.Concat(writes...), "\n")
+			},
+		},
+	}
+
+	for _, output := range outputs {
+		t.Run(output.name, func(t *testing.T) {
+			out := output.run(t, scriptedRun{hostname: "127.0.0.1", outcomes: upDownUp, resolver: resolver})
+			if got := len(regexp.MustCompile(output.everyProbe).FindAllString(out, -1)); got != len(upDownUp) {
+				t.Errorf("--resolve-every-probe reported %d lookup times, want one for each of the %d probes:\n%s", got, len(upDownUp), out)
+			}
+
+			out = output.run(t, scriptedRun{hostname: "127.0.0.1", outcomes: upDownUp, resolver: resolver, retryResolveAfter: 2})
+			if got := len(regexp.MustCompile(output.retry).FindAllString(out, -1)); got != 1 {
+				t.Errorf("-r reported %d lookup times, want 1:\n%s", got, out)
+			}
+		})
 	}
 }
 

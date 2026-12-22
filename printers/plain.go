@@ -28,10 +28,6 @@ func (p *PlainPrinter) PrintStart(s *stats.Statistics) {
 
 // PrintNameResolutionDuration prints how long a hostname resolution retry took.
 func (p *PlainPrinter) PrintNameResolutionDuration(s *stats.Statistics) {
-	if s.ResolvedThisProbe {
-		// Shown inline in PrintProbeSuccess/PrintProbeFailure instead.
-		return
-	}
 	fmt.Printf("Resolved in %s ms\n", s.NameResolutionDurationStr())
 }
 

@@ -537,12 +537,20 @@ func (p *OTLPPrinter) PrintNameResolutionDuration(s *stats.Statistics) {
 
 // PrintProbeSuccess sends the metrics of a successful probe.
 func (p *OTLPPrinter) PrintProbeSuccess(s *stats.Statistics) {
+	if s.ResolvedThisProbe {
+		p.PrintNameResolutionDuration(s)
+	}
+
 	p.queue.add(p.probeMetrics(s, true)...)
 	p.queue.add(p.dueStatistics(s)...)
 }
 
 // PrintProbeFailure sends the metrics of a failed probe.
 func (p *OTLPPrinter) PrintProbeFailure(s *stats.Statistics) {
+	if s.ResolvedThisProbe {
+		p.PrintNameResolutionDuration(s)
+	}
+
 	p.queue.add(p.probeMetrics(s, false)...)
 	p.queue.add(p.dueStatistics(s)...)
 }

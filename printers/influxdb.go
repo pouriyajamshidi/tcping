@@ -415,6 +415,10 @@ func (p *InfluxDBPrinter) PrintNameResolutionDuration(s *stats.Statistics) {
 
 // PrintProbeSuccess writes the metrics of a successful probe.
 func (p *InfluxDBPrinter) PrintProbeSuccess(s *stats.Statistics) {
+	if s.ResolvedThisProbe {
+		p.PrintNameResolutionDuration(s)
+	}
+
 	p.queue.add(p.probeLine(s, true))
 	p.queue.add(p.endedPeriodLines(s)...)
 	p.queue.add(p.dueStatistics(s)...)
@@ -422,6 +426,10 @@ func (p *InfluxDBPrinter) PrintProbeSuccess(s *stats.Statistics) {
 
 // PrintProbeFailure writes the metrics of a failed probe.
 func (p *InfluxDBPrinter) PrintProbeFailure(s *stats.Statistics) {
+	if s.ResolvedThisProbe {
+		p.PrintNameResolutionDuration(s)
+	}
+
 	p.queue.add(p.probeLine(s, false))
 	p.queue.add(p.endedPeriodLines(s)...)
 	p.queue.add(p.dueStatistics(s)...)
