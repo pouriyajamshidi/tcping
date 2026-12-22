@@ -56,7 +56,7 @@ func TestSendQueueAddDoesNotWaitOnASend(t *testing.T) {
 	entered := make(chan struct{}, 1)
 	release := make(chan struct{})
 
-	q := newSendQueue(time.Hour, 1000, func([]int) bool {
+	q := newSendQueue(time.Hour, 1000, 0, func([]int) bool {
 		select {
 		case entered <- struct{}{}:
 		default:
@@ -89,7 +89,7 @@ func TestSendQueueAddDoesNotWaitOnASend(t *testing.T) {
 func TestSendQueueWithNoIntervalSendsRightAway(t *testing.T) {
 	sent := make(chan []int, 1)
 
-	q := newSendQueue(0, 1, func(batch []int) bool {
+	q := newSendQueue(0, 1, 0, func(batch []int) bool {
 		sent <- slices.Clone(batch)
 		return false
 	}, func(string, ...any) {})
@@ -112,7 +112,7 @@ func TestSendQueueWithNoIntervalSendsRightAway(t *testing.T) {
 // the order it happened.
 func TestSendQueueTriesAgainAfterAFailure(t *testing.T) {
 	r := &queueRecorder{failures: 1}
-	q := newSendQueue(time.Hour, 1000, r.send, r.printError)
+	q := newSendQueue(time.Hour, 1000, 0, r.send, r.printError)
 
 	q.add(1, 2)
 	if q.flush() {
@@ -133,17 +133,16 @@ func TestSendQueueTriesAgainAfterAFailure(t *testing.T) {
 // results is never done quietly.
 func TestSendQueueDropsTheOldestWhenFull(t *testing.T) {
 	r := &queueRecorder{}
-	q := newSendQueue(time.Hour, 1000, r.send, r.printError)
+	q := newSendQueue(time.Hour, 1000, 3, r.send, r.printError)
 
-	for i := range sendQueueLimit + 2 {
+	for i := range 5 {
 		q.add(i)
 	}
 	q.flush()
 
 	// 0 and 1 are the oldest, so the rest starts at 2.
-	got := r.sent()
-	if len(got) != sendQueueLimit || got[0] != 2 {
-		t.Errorf("sent %d results starting at %d, want %d starting at 2", len(got), got[0], sendQueueLimit)
+	if got, want := r.sent(), []int{2, 3, 4}; !slices.Equal(got, want) {
+		t.Errorf("sent %v, want %v", got, want)
 	}
 
 	want := []string{"the buffer of unsent results was full, so the 2 oldest were dropped"}
@@ -156,7 +155,7 @@ func TestSendQueueDropsTheOldestWhenFull(t *testing.T) {
 // a sane size, not in one huge one.
 func TestSendQueueSendsInBatches(t *testing.T) {
 	r := &queueRecorder{}
-	q := newSendQueue(time.Hour, 1000, r.send, r.printError)
+	q := newSendQueue(time.Hour, 1000, 0, r.send, r.printError)
 
 	for i := range 2*1000 + 1 {
 		q.add(i)
@@ -177,7 +176,7 @@ func TestSendQueueSendsInBatches(t *testing.T) {
 // so closing has to send them.
 func TestSendQueueCloseSendsWhatIsLeft(t *testing.T) {
 	r := &queueRecorder{}
-	q := newSendQueue(time.Hour, 1000, r.send, r.printError)
+	q := newSendQueue(time.Hour, 1000, 0, r.send, r.printError)
 
 	q.add(1, 2)
 	q.close()
@@ -195,7 +194,7 @@ func TestSendQueueCloseSendsWhatIsLeft(t *testing.T) {
 // that has to be said.
 func TestSendQueueCloseReportsWhatIsLost(t *testing.T) {
 	r := &queueRecorder{failures: 1}
-	q := newSendQueue(time.Hour, 1000, r.send, r.printError)
+	q := newSendQueue(time.Hour, 1000, 0, r.send, r.printError)
 
 	q.add(1, 2)
 	q.close()
@@ -274,5 +273,53 @@ func TestSendIntervalDefault(t *testing.T) {
 
 	if otlp.queue.every != 5*time.Second {
 		t.Errorf("OTLP sends every %s, want 5s", otlp.queue.every)
+	}
+}
+
+// The limit the caller asked for has to reach the queue of every printer that
+// sends over the network, and leaving it out has to give the default.
+func TestMaxUnsentIsUsed(t *testing.T) {
+	tests := []struct {
+		maxUnsent int
+		want      int
+	}{
+		{maxUnsent: 0, want: 10_000},
+		{maxUnsent: 50, want: 50},
+	}
+
+	for _, tt := range tests {
+		t.Run(fmt.Sprint(tt.maxUnsent), func(t *testing.T) {
+			influxDBConfig := influxDBTestConfig("http://localhost:8086")
+			influxDBConfig.MaxUnsent = tt.maxUnsent
+			influxDB, err := NewInfluxDBPrinter(influxDBConfig)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer influxDB.queue.close()
+
+			otlp, err := NewOTLPPrinter(Config{OTLPURL: "http://localhost:4318", MaxUnsent: tt.maxUnsent})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer otlp.queue.close()
+
+			jsonPrinter, err := NewJSONPrinter(Config{JSONURL: "http://localhost:8000", MaxUnsent: tt.maxUnsent})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer jsonPrinter.stream.queue.close()
+
+			if influxDB.queue.maxUnsent != tt.want {
+				t.Errorf("InfluxDB keeps %d results, want %d", influxDB.queue.maxUnsent, tt.want)
+			}
+
+			if otlp.queue.maxUnsent != tt.want {
+				t.Errorf("OTLP keeps %d results, want %d", otlp.queue.maxUnsent, tt.want)
+			}
+
+			if jsonPrinter.stream.queue.maxUnsent != tt.want {
+				t.Errorf("JSON keeps %d results, want %d", jsonPrinter.stream.queue.maxUnsent, tt.want)
+			}
+		})
 	}
 }

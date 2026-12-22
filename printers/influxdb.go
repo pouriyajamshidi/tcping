@@ -123,7 +123,7 @@ func NewInfluxDBPrinter(cfg Config) (*InfluxDBPrinter, error) {
 		statsInterval: statsInterval,
 		source:        cfg.SourceLabel,
 	}
-	p.queue = newSendQueue(sendInterval, influxDBBatchSize, p.send, p.printInfluxDBError)
+	p.queue = newSendQueue(sendInterval, influxDBBatchSize, cfg.MaxUnsent, p.send, p.printInfluxDBError)
 
 	return p, nil
 }

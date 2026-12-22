@@ -79,6 +79,7 @@ Register-ArgumentCompleter -Native -CommandName tcping, tcping.exe -ScriptBlock 
 	$flags['--influxdb-token'] = 'InfluxDB API token'
 	$flags['--stats-interval'] = 'How often to send the statistics to OTLP or InfluxDB, in seconds'
 	$flags['--send-interval'] = 'How often to send the results to OTLP or InfluxDB, in seconds'
+	$flags['--max-unsent'] = 'How many results to keep while the JSON, OTLP or InfluxDB server is down'
 	$flags['--source-label'] = 'Name this machine in the metrics sent to OTLP or InfluxDB'
 
 	$flags['--insecure'] = 'Do not verify the certificate of an https:// target or proxy'

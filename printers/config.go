@@ -30,5 +30,6 @@ type Config struct {
 
 	StatsInterval time.Duration // How often the run summary is sent to the OTLP endpoint or InfluxDB. Defaults to 10 seconds.
 	SendInterval  time.Duration // How often results are sent to the OTLP endpoint or InfluxDB. Defaults to 5 seconds.
+	MaxUnsent     int           // The most results kept while the JSON server, OTLP endpoint or InfluxDB cannot be reached. Defaults to 10,000.
 	SourceLabel   string        // Names the machine tcping runs on in the metrics sent to the OTLP endpoint and InfluxDB. Defaults to the hostname.
 }

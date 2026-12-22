@@ -28,7 +28,7 @@ func NewJSONPrinter(cfg Config) (*JSONPrinter, error) {
 	if cfg.JSONURL != "" {
 		var err error
 
-		stream, err = newJSONStreamWriter(cfg.JSONURL)
+		stream, err = newJSONStreamWriter(cfg.JSONURL, cfg.MaxUnsent)
 		if err != nil {
 			return nil, err
 		}

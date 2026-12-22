@@ -220,7 +220,7 @@ func TestJSONStreamDoesNotWaitOnASlowServer(t *testing.T) {
 	}))
 	defer server.Close()
 
-	writer, err := newJSONStreamWriter(server.URL)
+	writer, err := newJSONStreamWriter(server.URL, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +281,7 @@ func TestJSONStreamAddress(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			writer, err := newJSONStreamWriter(test.address)
+			writer, err := newJSONStreamWriter(test.address, 0)
 
 			if test.wantErr {
 				if err == nil {
