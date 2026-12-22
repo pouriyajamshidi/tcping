@@ -107,19 +107,6 @@ const (
 
 // NewStatistics starts the statistics for a run against the target in cfg.
 func NewStatistics(cfg config.Config) *Statistics {
-	// Through a proxy, the probes connect to the proxy rather than the target.
-	connectIP := cfg.IP
-	if cfg.Proxy != nil {
-		connectIP = cfg.ProxyAddr.Addr()
-	}
-
-	var localAddr net.Addr
-	if cfg.NetworkInterface.Use {
-		if localIP := cfg.NetworkInterface.LocalIPFor(connectIP); localIP != nil {
-			localAddr = &net.TCPAddr{IP: localIP}
-		}
-	}
-
 	// Only the scheme and the address, so a password in the proxy URL
 	// never reaches the output.
 	var proxy string
@@ -133,7 +120,6 @@ func NewStatistics(cfg config.Config) *Statistics {
 		Port:                   cfg.Port,
 		DestIsIP:               cfg.TargetIsIP,
 		Proxy:                  proxy,
-		LocalAddr:              localAddr,
 		Protocol:               cfg.Protocol,
 		NameResolutionDuration: cfg.NameResolutionDuration,
 		HostnameChanges: []HostnameChange{{
