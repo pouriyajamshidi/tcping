@@ -38,7 +38,7 @@ type Printer interface {
 	// This is only called when the -r flag is provided.
 	PrintRetryingToResolve(hostname string)
 
-	// PrintError prints an error message in red. It takes a print verb and then the arguments.
+	// PrintError should report an error message. It takes a print verb and then the arguments.
 	PrintError(format string, args ...any)
 
 	// Shutdown prints statistics and releases any resources the printer
