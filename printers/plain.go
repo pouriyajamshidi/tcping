@@ -225,8 +225,7 @@ func (p *PlainPrinter) PrintError(format string, args ...any) {
 	fmt.Printf(format+"\n", args...)
 }
 
-// Shutdown prints statistics. Statistics are already finalized by
-// finalizeStatistics by the time this runs.
+// Shutdown prints statistics.
 func (p *PlainPrinter) Shutdown(s *stats.Statistics) {
 	if !p.cfg.OmitStatistics {
 		p.PrintStatistics(s)

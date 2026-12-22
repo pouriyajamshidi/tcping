@@ -514,8 +514,7 @@ func (p *CSVPrinter) printCSVError(format string, args ...any) {
 }
 
 // Shutdown prints statistics and calls done() to flush and close the CSV
-// files. Statistics are already finalized by finalizeStatistics by the time
-// this runs.
+// files.
 func (p *CSVPrinter) Shutdown(s *stats.Statistics) {
 	p.PrintStatistics(s)
 	p.done()
