@@ -46,6 +46,7 @@ complete -c tcping -l influxdb-org -x -d 'InfluxDB organization to write to'
 complete -c tcping -l influxdb-bucket -x -d 'InfluxDB bucket to write to'
 complete -c tcping -l influxdb-token -x -d 'InfluxDB API token'
 complete -c tcping -l stats-interval -x -d 'How often to send the statistics to OTLP or InfluxDB, in seconds'
+complete -c tcping -l send-interval -x -d 'How often to send the results to OTLP or InfluxDB, in seconds'
 complete -c tcping -l source-label -x -d 'Name this machine in the metrics sent to OTLP or InfluxDB'
 
 complete -c tcping -l insecure -d 'Do not verify the certificate of an https:// target or proxy'

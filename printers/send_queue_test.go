@@ -2,10 +2,14 @@ package printers
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/pouriyajamshidi/tcping/v3/probe"
 )
 
 // queueRecorder is a backend for a sendQueue that keeps every batch it was
@@ -199,5 +203,76 @@ func TestSendQueueCloseReportsWhatIsLost(t *testing.T) {
 	want := []string{"gave up on 2 results that could not be sent"}
 	if !slices.Equal(r.errors, want) {
 		t.Errorf("errors = %q, want %q", r.errors, want)
+	}
+}
+
+// Nothing here flushes by hand, so a send can only come from the interval
+// the caller asked for. The default is far longer than the wait.
+func TestSendIntervalIsUsed(t *testing.T) {
+	tests := []struct {
+		name       string
+		newPrinter func(url string) (probe.Printer, error)
+	}{
+		{
+			name: "InfluxDB",
+			newPrinter: func(url string) (probe.Printer, error) {
+				cfg := influxDBTestConfig(url)
+				cfg.SendInterval = 10 * time.Millisecond
+				return NewInfluxDBPrinter(cfg)
+			},
+		},
+		{
+			name: "OTLP",
+			newPrinter: func(url string) (probe.Printer, error) {
+				return NewOTLPPrinter(Config{OTLPURL: url, SendInterval: 10 * time.Millisecond})
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			sent := make(chan struct{}, 100)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				sent <- struct{}{}
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			defer server.Close()
+
+			printer, err := tt.newPrinter(server.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer printer.Shutdown(influxDBTestStats())
+
+			printer.PrintProbeSuccess(influxDBTestStats())
+
+			select {
+			case <-sent:
+			case <-time.After(3 * time.Second):
+				t.Error("nothing was sent within the interval")
+			}
+		})
+	}
+}
+
+func TestSendIntervalDefault(t *testing.T) {
+	influxDB, err := NewInfluxDBPrinter(influxDBTestConfig("http://localhost:8086"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer influxDB.queue.close()
+
+	otlp, err := NewOTLPPrinter(Config{OTLPURL: "http://localhost:4318"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer otlp.queue.close()
+
+	if influxDB.queue.every != 5*time.Second {
+		t.Errorf("InfluxDB sends every %s, want 5s", influxDB.queue.every)
+	}
+
+	if otlp.queue.every != 5*time.Second {
+		t.Errorf("OTLP sends every %s, want 5s", otlp.queue.every)
 	}
 }

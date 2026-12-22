@@ -121,6 +121,7 @@ type flags struct {
 	influxDBToken  string
 
 	statsInterval float64
+	sendInterval  float64
 
 	sourceLabel string
 
@@ -338,6 +339,13 @@ func registerFlags() *flags {
 		They are sent along with the next probe, so a longer probe interval
 		delays them. No effect without the -otlp or -influxdb flag.`)
 
+	flag.Float64Var(&f.sendInterval,
+		"send-interval",
+		5,
+		`How often to send the results to OTLP or InfluxDB, in seconds.
+		Everything since the last send goes out together. No effect without
+		the -otlp or -influxdb flag.`)
+
 	flag.StringVar(&f.sourceLabel,
 		"source-label",
 		"",
@@ -446,6 +454,11 @@ func (f *flags) validate() {
 		os.Exit(1)
 	}
 
+	if (f.otlpURL != "" || f.influxDBURL != "") && secondsToDuration(f.sendInterval) <= 0 {
+		fmt.Fprintln(os.Stderr, "Send interval should be more than 0 seconds")
+		os.Exit(1)
+	}
+
 	// A negative timeout is a deadline that has already passed, so every
 	// probe or lookup would fail before it was even sent.
 	if f.timeout < 0 {
@@ -513,6 +526,7 @@ func (f *flags) newPrinterConfig(target string, port uint16) printers.Config {
 		InfluxDBToken:  influxDBToken,
 
 		StatsInterval: secondsToDuration(f.statsInterval),
+		SendInterval:  secondsToDuration(f.sendInterval),
 		SourceLabel:   sourceLabel,
 	}
 }

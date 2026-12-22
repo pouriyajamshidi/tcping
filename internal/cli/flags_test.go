@@ -382,6 +382,16 @@ func TestValidateRejectsFlagsThatDoNotGoTogether(t *testing.T) {
 			want:  "Statistics interval should be more than 0 seconds",
 		},
 		{
+			name:  "a zero send interval with an OTLP URL",
+			flags: flags{otlpURL: "http://localhost:4318", statsInterval: 10, sendInterval: 0, intervalBetweenProbes: 1},
+			want:  "Send interval should be more than 0 seconds",
+		},
+		{
+			name:  "a negative send interval with an InfluxDB URL",
+			flags: flags{influxDBURL: "http://localhost:8086", statsInterval: 10, sendInterval: -1, intervalBetweenProbes: 1},
+			want:  "Send interval should be more than 0 seconds",
+		},
+		{
 			name:  "a negative timeout",
 			flags: flags{timeout: -1, intervalBetweenProbes: 1},
 			want:  "Timeout should be 0 or more seconds",
@@ -456,6 +466,10 @@ func TestValidateAcceptsFlagsThatGoTogether(t *testing.T) {
 		{
 			name:  "a statistics interval of zero without an OTLP or InfluxDB URL",
 			flags: flags{statsInterval: 0, intervalBetweenProbes: 1},
+		},
+		{
+			name:  "a send interval of zero without an OTLP or InfluxDB URL",
+			flags: flags{sendInterval: 0, intervalBetweenProbes: 1},
 		},
 	}
 

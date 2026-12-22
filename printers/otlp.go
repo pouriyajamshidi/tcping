@@ -83,9 +83,9 @@ const (
 	// probing, and an endpoint that takes its time can be given it.
 	otlpTimeout = 15 * time.Second
 
-	// One send every few seconds instead of one per probe is far less work
-	// for the endpoint.
-	otlpSendInterval = 5 * time.Second
+	// Used when the caller did not ask for an interval. One send every few
+	// seconds instead of one per probe is far less work for the endpoint.
+	defaultOTLPSendInterval = 5 * time.Second
 
 	// The most metrics a single send carries, so metrics that piled up while
 	// the endpoint was down go out in sends of a sane size once it is back.
@@ -149,6 +149,11 @@ func NewOTLPPrinter(cfg Config) (*OTLPPrinter, error) {
 		statsInterval = defaultOTLPStatsInterval
 	}
 
+	sendInterval := cfg.SendInterval
+	if sendInterval <= 0 {
+		sendInterval = defaultOTLPSendInterval
+	}
+
 	// Hosted backends want a token, and each one wants it in a different
 	// header, so we take the whole header rather than just the token.
 	var headerName, headerValue string
@@ -170,7 +175,7 @@ func NewOTLPPrinter(cfg Config) (*OTLPPrinter, error) {
 		headerValue:   headerValue,
 		cfg:           cfg,
 	}
-	p.queue = newSendQueue(otlpSendInterval, otlpBatchSize, p.send, p.printOTLPError)
+	p.queue = newSendQueue(sendInterval, otlpBatchSize, p.send, p.printOTLPError)
 
 	return p, nil
 }
