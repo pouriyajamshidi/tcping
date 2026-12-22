@@ -390,8 +390,7 @@ func (p *JSONPrinter) PrintError(format string, args ...any) {
 
 // Shutdown prints statistics, and when the events are streamed, POSTs every
 // event still waiting. Statistics are already finalized by
-// finalizeStatistics by the time this runs. It does not exit the program -
-// that decision belongs to the caller, not the printer.
+// finalizeStatistics by the time this runs.
 func (p *JSONPrinter) Shutdown(s *stats.Statistics) {
 	if !p.cfg.OmitStatistics {
 		p.PrintStatistics(s)

@@ -560,9 +560,7 @@ func (p *OTLPPrinter) PrintError(format string, args ...any) {
 
 // Shutdown sends the final statistics, along with every metric still
 // waiting to be sent, and closes the connection to the endpoint. Statistics
-// are already finalized by finalizeStatistics by the time this runs. It does
-// not exit the program - that decision belongs to the caller, not the
-// printer.
+// are already finalized by finalizeStatistics by the time this runs.
 func (p *OTLPPrinter) Shutdown(s *stats.Statistics) {
 	p.PrintStatistics(s)
 	p.queue.close()
