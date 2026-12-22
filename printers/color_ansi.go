@@ -2,6 +2,7 @@ package printers
 
 import (
 	"fmt"
+	"io"
 	"os"
 
 	"golang.org/x/term"
@@ -31,31 +32,31 @@ var colorEnabled = os.Getenv("FORCE_COLOR") != "" ||
 // ansi is the escape prefix of one color.
 type ansi string
 
-// Printf writes the text in the color and resets right after, so whatever is
-// printed next is not colored too. Callers hand it optional parts that can
-// come out empty, and there is nothing to color in that case.
-func (c ansi) Printf(format string, args ...any) {
+// Fprintf writes the text to w in the color and resets right after, so
+// whatever is printed next is not colored too. Callers hand it optional parts
+// that can come out empty, and there is nothing to color in that case.
+func (c ansi) Fprintf(w io.Writer, format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
 	if msg == "" {
 		return
 	}
 
 	if !colorEnabled {
-		fmt.Fprint(os.Stdout, msg)
+		fmt.Fprint(w, msg)
 		return
 	}
 
-	fmt.Fprint(os.Stdout, string(c)+msg+resetCode)
+	fmt.Fprint(w, string(c)+msg+resetCode)
 }
 
 // Color function aliases to use when printing information
 var (
-	printCyan        = ansi(cyanCode).Printf
-	printLightCyan   = ansi(lightCyanCode).Printf
-	printGreen       = ansi(greenCode).Printf
-	printLightGreen  = ansi(lightGreenCode).Printf
-	printYellow      = ansi(yellowCode).Printf
-	printLightYellow = ansi(lightYellowCode).Printf
-	printRed         = ansi(redCode).Printf
-	printLightBlue   = ansi(lightBlueCode).Printf
+	printCyan        = ansi(cyanCode).Fprintf
+	printLightCyan   = ansi(lightCyanCode).Fprintf
+	printGreen       = ansi(greenCode).Fprintf
+	printLightGreen  = ansi(lightGreenCode).Fprintf
+	printYellow      = ansi(yellowCode).Fprintf
+	printLightYellow = ansi(lightYellowCode).Fprintf
+	printRed         = ansi(redCode).Fprintf
+	printLightBlue   = ansi(lightBlueCode).Fprintf
 )

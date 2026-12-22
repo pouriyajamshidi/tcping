@@ -2,6 +2,7 @@ package printers
 
 import (
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/pouriyajamshidi/tcping/v3/stats"
@@ -20,15 +21,15 @@ func NewColorPrinter(cfg Config) *ColorPrinter {
 // PrintStart prints the first message to indicate the target's address and port.
 func (p *ColorPrinter) PrintStart(s *stats.Statistics) {
 	if !s.HostnameResolved() {
-		printLightCyan("Probing %s on port %d over %s%s\n", s.Hostname, s.Port, s.ProtocolStr(), viaProxy(s))
+		printLightCyan(os.Stdout, "Probing %s on port %d over %s%s\n", s.Hostname, s.Port, s.ProtocolStr(), viaProxy(s))
 		return
 	}
-	printLightCyan("Probing %s on port %d over %s%s (resolved in %s ms)\n", s.Hostname, s.Port, s.ProtocolStr(), viaProxy(s), s.NameResolutionDurationStr())
+	printLightCyan(os.Stdout, "Probing %s on port %d over %s%s (resolved in %s ms)\n", s.Hostname, s.Port, s.ProtocolStr(), viaProxy(s), s.NameResolutionDurationStr())
 }
 
 // PrintNameResolutionDuration prints how long a hostname resolution retry took.
 func (p *ColorPrinter) PrintNameResolutionDuration(s *stats.Statistics) {
-	printLightCyan("Resolved in %s ms\n", s.NameResolutionDurationStr())
+	printLightCyan(os.Stdout, "Resolved in %s ms\n", s.NameResolutionDurationStr())
 }
 
 // PrintProbeSuccess prints a message when there is a successful probe response.
@@ -63,9 +64,9 @@ func (p *ColorPrinter) PrintProbeSuccess(s *stats.Statistics) {
 	}
 	msg += "\n"
 
-	printLightGreen("%s", msg)
-	printLightBlue("%s", httpProbeDetails(s, p.cfg.Verbose))
-	printLightBlue("%s", udpProbeDetails(s, p.cfg.Verbose))
+	printLightGreen(os.Stdout, "%s", msg)
+	printLightBlue(os.Stdout, "%s", httpProbeDetails(s, p.cfg.Verbose))
+	printLightBlue(os.Stdout, "%s", udpProbeDetails(s, p.cfg.Verbose))
 }
 
 // PrintProbeFailure prints a message the probe has failed.
@@ -100,20 +101,21 @@ func (p *ColorPrinter) PrintProbeFailure(s *stats.Statistics) {
 	}
 	msg += "\n"
 
-	printRed("%s", msg)
-	printLightBlue("%s", httpProbeDetails(s, p.cfg.Verbose))
-	printLightBlue("%s", udpProbeDetails(s, p.cfg.Verbose))
+	printRed(os.Stdout, "%s", msg)
+	printLightBlue(os.Stdout, "%s", httpProbeDetails(s, p.cfg.Verbose))
+	printLightBlue(os.Stdout, "%s", udpProbeDetails(s, p.cfg.Verbose))
 }
 
 // PrintStatistics prints the summary of all probe statistics.
 func (p *ColorPrinter) PrintStatistics(s *stats.Statistics) {
-	printYellow("\n--- %s ", s.Hostname)
+	var msg strings.Builder
+	printYellow(&msg, "\n--- %s ", s.Hostname)
 	if s.HostnameResolved() {
-		printYellow("(%s) ", s.IPStr())
+		printYellow(&msg, "(%s) ", s.IPStr())
 	}
-	printYellow("TCPing statistics ---\n")
+	printYellow(&msg, "TCPing statistics ---\n")
 
-	printYellow(
+	printYellow(&msg,
 		"%d %s probes transmitted on port %d | %d received, ",
 		s.TotalProbes(),
 		s.ProtocolStr(),
@@ -125,59 +127,59 @@ func (p *ColorPrinter) PrintStatistics(s *stats.Statistics) {
 
 	switch {
 	case packetLoss == 0:
-		printGreen("%.2f%%", packetLoss)
+		printGreen(&msg, "%.2f%%", packetLoss)
 	case packetLoss <= 30:
-		printLightYellow("%.2f%%", packetLoss)
+		printLightYellow(&msg, "%.2f%%", packetLoss)
 	default:
-		printRed("%.2f%%", packetLoss)
+		printRed(&msg, "%.2f%%", packetLoss)
 	}
 
-	printYellow(" packet loss\n")
+	printYellow(&msg, " packet loss\n")
 
-	printYellow("successful probes:   ")
-	printGreen("%d\n", s.TotalSuccessfulProbes)
+	printYellow(&msg, "successful probes:   ")
+	printGreen(&msg, "%d\n", s.TotalSuccessfulProbes)
 
-	printYellow("unsuccessful probes: ")
-	printRed("%d\n", s.TotalUnsuccessfulProbes)
+	printYellow(&msg, "unsuccessful probes: ")
+	printRed(&msg, "%d\n", s.TotalUnsuccessfulProbes)
 
-	printYellow("outages:             ")
-	printRed("%d\n", s.TotalOutages)
+	printYellow(&msg, "outages:             ")
+	printRed(&msg, "%d\n", s.TotalOutages)
 
-	printYellow("last successful probe:   ")
+	printYellow(&msg, "last successful probe:   ")
 	if s.LastSuccessfulProbe.IsZero() {
-		printRed("Never succeeded\n")
+		printRed(&msg, "Never succeeded\n")
 	} else {
-		printGreen("%s\n", s.LastSuccessfulProbeFormatted())
+		printGreen(&msg, "%s\n", s.LastSuccessfulProbeFormatted())
 	}
 
-	printYellow("last unsuccessful probe: ")
+	printYellow(&msg, "last unsuccessful probe: ")
 	if s.LastUnsuccessfulProbe.IsZero() {
-		printGreen("Never failed\n")
+		printGreen(&msg, "Never failed\n")
 	} else {
-		printRed("%s\n", s.LastUnsuccessfulProbeFormatted())
+		printRed(&msg, "%s\n", s.LastUnsuccessfulProbeFormatted())
 	}
 
-	printYellow("total uptime:   ")
-	printGreen("%s\n", s.TotalUptimeDuration())
-	printYellow("total downtime: ")
-	printRed("%s\n", s.TotalDowntimeDuration())
+	printYellow(&msg, "total uptime:   ")
+	printGreen(&msg, "%s\n", s.TotalUptimeDuration())
+	printYellow(&msg, "total downtime: ")
+	printRed(&msg, "%s\n", s.TotalDowntimeDuration())
 
 	if s.LongestUptime.Duration != 0 {
-		printYellow("longest consecutive uptime:   ")
-		printGreen("%s ", s.LongestUptimeDuration())
-		printYellow("from ")
-		printLightBlue("%s ", s.LongestUptimeStartTime())
-		printYellow("to ")
-		printLightBlue("%s\n", s.LongestUptimeEndTime())
+		printYellow(&msg, "longest consecutive uptime:   ")
+		printGreen(&msg, "%s ", s.LongestUptimeDuration())
+		printYellow(&msg, "from ")
+		printLightBlue(&msg, "%s ", s.LongestUptimeStartTime())
+		printYellow(&msg, "to ")
+		printLightBlue(&msg, "%s\n", s.LongestUptimeEndTime())
 	}
 
 	if s.LongestDowntime.Duration != 0 {
-		printYellow("longest consecutive downtime: ")
-		printRed("%s ", s.LongestDowntimeDuration())
-		printYellow("from ")
-		printLightBlue("%s ", s.LongestDowntimeStartTime())
-		printYellow("to ")
-		printLightBlue("%s\n", s.LongestDowntimeEndTime())
+		printYellow(&msg, "longest consecutive downtime: ")
+		printRed(&msg, "%s ", s.LongestDowntimeDuration())
+		printYellow(&msg, "from ")
+		printLightBlue(&msg, "%s ", s.LongestDowntimeStartTime())
+		printYellow(&msg, "to ")
+		printLightBlue(&msg, "%s\n", s.LongestDowntimeEndTime())
 	}
 
 	if s.HostnameResolved() {
@@ -186,7 +188,7 @@ func (p *ColorPrinter) PrintStatistics(s *stats.Statistics) {
 			timeNoun = "times"
 		}
 
-		printYellow("retried to resolve hostname: %d %s\n",
+		printYellow(&msg, "retried to resolve hostname: %d %s\n",
 			s.RetriedHostnameLookups,
 			timeNoun,
 		)
@@ -197,63 +199,65 @@ func (p *ColorPrinter) PrintStatistics(s *stats.Statistics) {
 				timeNoun = "times"
 			}
 
-			printYellow("failed to resolve hostname: ")
-			printRed("%d %s\n", s.FailedHostnameLookups, timeNoun)
+			printYellow(&msg, "failed to resolve hostname: ")
+			printRed(&msg, "%d %s\n", s.FailedHostnameLookups, timeNoun)
 		}
 
 		if len(s.HostnameChanges) > 1 {
-			printYellow("IP address changes:\n")
+			printYellow(&msg, "IP address changes:\n")
 			for i := 0; i < len(s.HostnameChanges)-1; i++ {
-				printYellow("  from ")
-				printRed("%s", s.HostnameChanges[i].Addr.String())
-				printYellow(" to ")
-				printGreen("%s", s.HostnameChanges[i+1].Addr.String())
-				printYellow(" at ")
-				printLightBlue("%s ", s.HostnameChanges[i+1].WhenFormatted())
-				printYellow("took ")
-				printLightBlue("%s ms\n", s.HostnameChanges[i+1].DurationStr())
+				printYellow(&msg, "  from ")
+				printRed(&msg, "%s", s.HostnameChanges[i].Addr.String())
+				printYellow(&msg, " to ")
+				printGreen(&msg, "%s", s.HostnameChanges[i+1].Addr.String())
+				printYellow(&msg, " at ")
+				printLightBlue(&msg, "%s ", s.HostnameChanges[i+1].WhenFormatted())
+				printYellow(&msg, "took ")
+				printLightBlue(&msg, "%s ms\n", s.HostnameChanges[i+1].DurationStr())
 			}
 		}
 	}
 
 	if s.TotalSuccessfulProbes > 0 {
-		printYellow("rtt ")
-		printGreen("min")
-		printYellow("/")
-		printCyan("avg")
-		printYellow("/")
-		printRed("max")
-		printYellow("/")
-		printLightBlue("stddev: ")
-		printGreen("%.3f", s.RTTResults.Min)
-		printYellow("/")
-		printCyan("%.3f", s.RTTResults.Average)
-		printYellow("/")
-		printRed("%.3f", s.RTTResults.Max)
-		printYellow("/")
-		printLightBlue("%.3f", s.RTTResults.StdDev)
-		printYellow(" ms\n")
+		printYellow(&msg, "rtt ")
+		printGreen(&msg, "min")
+		printYellow(&msg, "/")
+		printCyan(&msg, "avg")
+		printYellow(&msg, "/")
+		printRed(&msg, "max")
+		printYellow(&msg, "/")
+		printLightBlue(&msg, "stddev: ")
+		printGreen(&msg, "%.3f", s.RTTResults.Min)
+		printYellow(&msg, "/")
+		printCyan(&msg, "%.3f", s.RTTResults.Average)
+		printYellow(&msg, "/")
+		printRed(&msg, "%.3f", s.RTTResults.Max)
+		printYellow(&msg, "/")
+		printLightBlue(&msg, "%.3f", s.RTTResults.StdDev)
+		printYellow(&msg, " ms\n")
 	}
 
-	printYellow("%s\n", strings.Repeat("-", 40))
-	printYellow("TCPing started at: %s\n", s.StartTimeFormatted())
+	printYellow(&msg, "%s\n", strings.Repeat("-", 40))
+	printYellow(&msg, "TCPing started at: %s\n", s.StartTimeFormatted())
 
 	// If the program was not terminated, no need to show the end time
 	if !s.EndTime.IsZero() {
-		printYellow("TCPing ended at:   %s\n", s.EndTimeFormatted())
+		printYellow(&msg, "TCPing ended at:   %s\n", s.EndTimeFormatted())
 	}
 
-	printYellow("duration (HH:MM:SS): %s\n\n", s.RuntimeDuration())
+	printYellow(&msg, "duration (HH:MM:SS): %s\n\n", s.RuntimeDuration())
+
+	fmt.Print(msg.String())
 }
 
 // PrintRetryingToResolve prints a message indicating that the program is retrying to resolve a hostname.
 func (p *ColorPrinter) PrintRetryingToResolve(hostname string) {
-	printLightYellow("Retrying to resolve %s\n", hostname)
+	printLightYellow(os.Stdout, "Retrying to resolve %s\n", hostname)
 }
 
 // PrintError prints an error message in red. It takes a print verb and then the arguments.
 func (p *ColorPrinter) PrintError(format string, args ...any) {
-	printRed(format+"\n", args...)
+	printRed(os.Stdout, format+"\n", args...)
 }
 
 // Shutdown prints statistics.

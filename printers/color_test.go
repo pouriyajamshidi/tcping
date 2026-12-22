@@ -234,3 +234,21 @@ func TestColorErrorAndRetryColors(t *testing.T) {
 	out = captureColoredStdout(t, func() { p.PrintRetryingToResolve("example.com") })
 	wantLines(t, out, lightYellowCode+"Retrying to resolve example.com\n"+resetCode)
 }
+
+// The summary is built up in memory and printed once, so a colored piece has
+// to land in the writer it was given and not on the terminal.
+func TestColorPiecesGoToTheGivenWriter(t *testing.T) {
+	var msg strings.Builder
+
+	out := captureColoredStdout(t, func() {
+		printRed(&msg, "%d down", 3)
+		printGreen(&msg, "%s", "")
+	})
+
+	if out != "" {
+		t.Errorf("stdout = %q, want it to be empty", out)
+	}
+	if want := redCode + "3 down" + resetCode; msg.String() != want {
+		t.Errorf("writer got %q, want %q", msg.String(), want)
+	}
+}
