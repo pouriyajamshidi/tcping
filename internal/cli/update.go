@@ -20,14 +20,14 @@ const (
 	repo  = "tcping"
 )
 
-// compareVersions is used to compare tcping versions. A pre-release such
-// as 3.0.0-rc1 is older than the 3.0.0 it leads up to.
-func compareVersions(v1, v2 string) int {
-	v1, pre1, _ := strings.Cut(v1, "-")
-	v2, pre2, _ := strings.Cut(v2, "-")
+// compareVersions compares this build's version with the latest release. A
+// pre-release such as 3.0.0-rc1 is older than the 3.0.0 it leads up to. The
+// latest release is never a pre-release.
+func compareVersions(current, latest string) int {
+	current, preRelease, _ := strings.Cut(current, "-")
 
-	parts1 := strings.Split(v1, ".")
-	parts2 := strings.Split(v2, ".")
+	parts1 := strings.Split(current, ".")
+	parts2 := strings.Split(latest, ".")
 
 	for i := 0; i < len(parts1) && i < len(parts2); i++ {
 		n1, _ := strconv.Atoi(parts1[i])
@@ -42,21 +42,8 @@ func compareVersions(v1, v2 string) int {
 		}
 	}
 
-	// for cases in which version numbers differ in length
-	if len(parts1) < len(parts2) {
+	if preRelease != "" {
 		return -1
-	}
-
-	if len(parts1) > len(parts2) {
-		return 1
-	}
-
-	if pre1 != "" && pre2 == "" {
-		return -1
-	}
-
-	if pre1 == "" && pre2 != "" {
-		return 1
 	}
 
 	return 0
