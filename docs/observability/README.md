@@ -141,7 +141,10 @@ exit is sent every 10 seconds on top of that, so a run that nobody is watching
 still reports it. `--stats-interval` changes that interval.
 
 They go out in batches every 5 seconds, in the background, so a slow backend
-never slows the probing down. When the backend cannot be reached, or answers
+never slows the probing down. `--send-interval` changes how often. Keep it
+below 10 seconds if you use the InfluxDB dashboard, or **Probe result** shows
+no reply for the newest probes until they are sent. On the Prometheus
+dashboard, set **Max gap** above it for the same reason. When the backend cannot be reached, or answers
 with a 5xx or a 429, tcping keeps up to 10,000 metrics and sends them once it
 is back, dropping the oldest past that and saying so. Whatever is still
 waiting when tcping exits is sent before it quits.

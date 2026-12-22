@@ -718,6 +718,7 @@ tcping www.example.com 443 --otlp http://localhost:4318 --source-label brussels
 | `--influxdb-bucket <bucket>` |            | 書き込み先の InfluxDB の bucket。`--influxdb` を使うときは必須                                                                                                                                                                     |
 | `--influxdb-token <token>`   |            | InfluxDB の API トークン。`--influxdb` を使うときは必須。シェルの履歴に残らないよう、`INFLUXDB_TOKEN` 環境変数に入れることもできる                                                                                                 |
 | `--stats-interval <seconds>` | `10`       | OTLP エンドポイントや InfluxDB へ統計情報を送る頻度。`--otlp` も `--influxdb` もないと効果なし                                                                                                                                     |
+| `--send-interval <seconds>`  | `5`        | OTLP エンドポイントや InfluxDB へ結果を送る頻度。前回の送信以降の結果をまとめて送る。`--otlp` も `--influxdb` もないと効果なし                                                                                                     |
 | `--source-label <name>`      | ホスト名   | `JSON` イベントと、OTLP や InfluxDB へ送るメトリクスの中で、このマシンの名前を決める。同じターゲットをプローブする複数のマシンを区別できる。ほかへ送る結果では、指定がなければホスト名が付く。そのマシンに残る出力には何も付かない |
 
 ### HTTP(S) と UDP
