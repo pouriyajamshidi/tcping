@@ -124,7 +124,7 @@ func TestPlainProbeShowsIPTargetOnce(t *testing.T) {
 
 func TestPlainProbeTimestampAndSourceAddress(t *testing.T) {
 	s := plainTestStats()
-	s.LocalAddr = &net.TCPAddr{IP: net.ParseIP("192.168.1.10")}
+	s.LocalAddr = &net.TCPAddr{IP: net.ParseIP("192.168.1.10"), Port: 4321}
 
 	cfg := Config{WithTimestamp: true, WithSourceAddress: true}
 
@@ -140,7 +140,7 @@ func TestPlainProbeTimestampAndSourceAddress(t *testing.T) {
 				tt.print(NewPlainPrinter(cfg))
 			})
 
-			wantLines(t, out, "using 192.168.1.10:0 ", time.Now().Format("2006-01-02"))
+			wantLines(t, out, "using 192.168.1.10:4321 ", time.Now().Format("2006-01-02"))
 		})
 	}
 }
