@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
 	"os"
 	"strconv"
@@ -297,12 +296,6 @@ func (p *OTLPPrinter) printOTLPError(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, "OTLP Error: "+format+"\n", args...)
 }
 
-// msOf turns a duration into milliseconds, the unit the rest of tcping
-// reports latencies in.
-func msOf(d time.Duration) float64 {
-	return float64(d) / float64(time.Millisecond)
-}
-
 // httpMetrics are the extra timings an HTTP(S) probe learned. They are the
 // reason to graph an HTTP target at all: a slow connect and a slow first
 // byte mean different things.
@@ -362,13 +355,6 @@ func (p *OTLPPrinter) udpMetrics(s *stats.Statistics) []otlpMetric {
 		p.gauge("tcping_udp_port_unreachable", "", oneIf(s.UDP.Rejected), labels),
 		p.gauge("tcping_udp_reply_bytes", "By", float64(s.UDP.ReplySize), labels),
 	}
-}
-
-// rttOf widens an RTT for a data point, which can only carry a float64.
-// Rounding to three decimals, the precision the console printers use, keeps
-// the widening from turning 2.1 into 2.0999999046325684.
-func rttOf(rtt float32) float64 {
-	return math.Round(float64(rtt)*1000) / 1000
 }
 
 // probeMetrics is what every probe sends, successful or not. The gauge says
