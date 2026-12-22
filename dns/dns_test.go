@@ -287,8 +287,8 @@ func blackholeListener(t *testing.T) net.Addr {
 	return conn.LocalAddr()
 }
 
-// NewResolver must actually use the timeout it's given, not silently fall
-// back to DefaultTimeout regardless of what's passed in.
+// NewResolver must actually use the timeout it's given, not DefaultTimeout
+// regardless of what's passed in.
 func TestNewResolver_TimeoutIsConfigurable(t *testing.T) {
 	addr := blackholeListener(t)
 
@@ -309,9 +309,9 @@ func TestNewResolver_TimeoutIsConfigurable(t *testing.T) {
 	}
 }
 
-// A timeout of 0 must mean "no deadline", matching net.Dialer's own
-// zero-value semantics and the -t flag's documented convention - not an
-// already-expired context that fails every lookup instantly.
+// A timeout of 0 must mean "no deadline", the same as in net.Dialer and in
+// the help of the -t flag, not an already-expired context that fails every
+// lookup instantly.
 func TestNewResolver_ZeroTimeoutMeansNoDeadline(t *testing.T) {
 	addr := blackholeListener(t)
 

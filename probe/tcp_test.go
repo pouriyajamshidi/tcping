@@ -196,7 +196,7 @@ func TestPing_RespectsAShorterContextDeadlineThanTheDialerTimeout(t *testing.T) 
 	}
 }
 
-// A network interface with only an IPv4 address must not silently dial out
+// A network interface with only an IPv4 address must not dial out
 // from an unrelated interface when asked to reach an IPv6 target - it
 // should fail the probe cleanly instead, since the whole point of -I is to
 // test reachability from a specific, known source.

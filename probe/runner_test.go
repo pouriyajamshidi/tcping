@@ -904,7 +904,7 @@ func TestRun_RetryResolveChangesTheActualDialTarget(t *testing.T) {
 func TestRun_ProbesImmediatelyWithoutWaitingForFirstTick(t *testing.T) {
 	pinger := alwaysSucceeds()
 	cfg := config.Config{
-		// Deliberately much longer than the context timeout below, so a
+		// Much longer than the context timeout below, so a
 		// probe can only have happened via the initial, un-ticked call.
 		IntervalBetweenProbes: 500 * time.Millisecond,
 	}

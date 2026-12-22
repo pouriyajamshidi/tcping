@@ -237,7 +237,7 @@ func TestUDPPing_KeepsCountingAfterALostProbe(t *testing.T) {
 	}
 }
 
-// A network interface with only an IPv4 address must not silently probe out
+// A network interface with only an IPv4 address must not probe out
 // of an unrelated interface when asked to reach an IPv6 target.
 func TestUDPPing_FailsCleanlyWhenInterfaceHasNoMatchingFamily(t *testing.T) {
 	up := UDPing{

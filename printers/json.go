@@ -45,7 +45,7 @@ func NewJSONPrinter(cfg Config) (*JSONPrinter, error) {
 	return &JSONPrinter{encoder: encoder, stream: stream, cfg: cfg}, nil
 }
 
-// jsonEvent is the envelope every event comes in. The source names the
+// jsonEvent is the outer object of every event. The source names the
 // machine that did the probing, so that a collector taking events from
 // several of them can tell whose run it is looking at. It is on every event
 // rather than only on the first, because each one is read on its own.
