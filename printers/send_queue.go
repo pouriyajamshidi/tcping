@@ -80,32 +80,32 @@ func (q *sendQueue[T]) trim() {
 	}
 }
 
-// run sends what is waiting, every so often or as soon as it is added,
-// until close is called. Only one of the two channels is ever set, and a nil
-// one never fires.
+// run sends what is waiting until close is called: as soon as it is added
+// when every is zero, and once per interval otherwise.
 func (q *sendQueue[T]) run() {
 	defer close(q.stopped)
 
-	var tick <-chan time.Time
-	added := q.added
+	if q.every == 0 {
+		for {
+			select {
+			case <-q.stop:
+				return
 
-	if q.every > 0 {
-		ticker := time.NewTicker(q.every)
-		defer ticker.Stop()
-
-		tick = ticker.C
-		added = nil
+			case <-q.added:
+				q.flush()
+			}
+		}
 	}
+
+	ticker := time.NewTicker(q.every)
+	defer ticker.Stop()
 
 	for {
 		select {
 		case <-q.stop:
 			return
 
-		case <-tick:
-			q.flush()
-
-		case <-added:
+		case <-ticker.C:
 			q.flush()
 		}
 	}
