@@ -22,10 +22,11 @@ const (
 	// to spare an SD card does.
 	influxDBTimeout = 15 * time.Second
 
-	// One write every few seconds instead of one per probe is far less work
-	// for InfluxDB, and lets it hold a write until its next fsync without
-	// slowing the probing down.
-	influxDBSendInterval = 5 * time.Second
+	// Used when the caller did not ask for an interval. One write every few
+	// seconds instead of one per probe is far less work for InfluxDB, and
+	// lets it hold a write until its next fsync without slowing the probing
+	// down.
+	defaultInfluxDBSendInterval = 5 * time.Second
 
 	// The most lines a single write carries, so lines that piled up while
 	// InfluxDB was down go out in writes of a sane size once it is back.
@@ -110,6 +111,11 @@ func NewInfluxDBPrinter(cfg Config) (*InfluxDBPrinter, error) {
 		statsInterval = defaultInfluxDBStatsInterval
 	}
 
+	sendInterval := cfg.SendInterval
+	if sendInterval <= 0 {
+		sendInterval = defaultInfluxDBSendInterval
+	}
+
 	p := &InfluxDBPrinter{
 		client:        &http.Client{Timeout: influxDBTimeout},
 		endpoint:      endpoint + "?" + query.Encode(),
@@ -117,7 +123,7 @@ func NewInfluxDBPrinter(cfg Config) (*InfluxDBPrinter, error) {
 		statsInterval: statsInterval,
 		source:        cfg.SourceLabel,
 	}
-	p.queue = newSendQueue(influxDBSendInterval, influxDBBatchSize, p.send, p.printInfluxDBError)
+	p.queue = newSendQueue(sendInterval, influxDBBatchSize, p.send, p.printInfluxDBError)
 
 	return p, nil
 }

@@ -40,6 +40,7 @@ _arguments -s \
 	'--influxdb-bucket=[InfluxDB bucket to write to]:bucket:' \
 	'--influxdb-token=[InfluxDB API token]:token:' \
 	'--stats-interval=[How often to send the statistics to OTLP or InfluxDB, in seconds]:seconds:' \
+	'--send-interval=[How often to send the results to OTLP or InfluxDB, in seconds]:seconds:' \
 	'--source-label=[Name this machine in the metrics sent to OTLP or InfluxDB]:name:' \
 	'--insecure[Do not verify the certificate of an https:// target or proxy]' \
 	'--full-page[Download the whole page of an http(s):// target, so the time covers it]' \
