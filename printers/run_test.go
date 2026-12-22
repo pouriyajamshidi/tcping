@@ -428,7 +428,7 @@ func TestRunTranscript_CSVRows(t *testing.T) {
 
 	scriptedRun{printer: printer, outcomes: upDownUp}.run(t)
 
-	rows := readCSV(t, printer, path)
+	rows := readCSV(t, path)
 
 	// The header, then one row per probe, reachable or not.
 	want := []string{"Reachable", "true", "true", "false", "false", "true", "true"}
@@ -468,7 +468,7 @@ func TestRunTranscript_CSVRows(t *testing.T) {
 	}
 
 	statistics := map[string]string{}
-	for _, row := range readCSV(t, printer, strings.TrimSuffix(path, ".csv")+"_stats.csv") {
+	for _, row := range readCSV(t, strings.TrimSuffix(path, ".csv")+"_stats.csv") {
 		if len(row) == 2 {
 			statistics[row[0]] = row[1]
 		}
@@ -508,7 +508,7 @@ func TestRunTranscript_CSVResolvedInColumn(t *testing.T) {
 
 	wantNoLines(t, out, "Resolved in")
 
-	rows := readCSV(t, printer, path)
+	rows := readCSV(t, path)
 	for i, value := range columnOf(t, rows, "Resolved In(ms)")[1:] {
 		if _, err := strconv.ParseFloat(value, 64); err != nil {
 			t.Errorf("row %d has %q as its lookup time: %v", i+1, value, rows[i+1])

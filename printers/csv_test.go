@@ -107,7 +107,6 @@ func TestCSVPrinter_PrintStart_WritesHeaders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewCSVPrinter failed: %v", err)
 	}
-	defer p.done()
 
 	// Dummy stats object for testing
 	dummyStats := &stats.Statistics{
@@ -163,7 +162,6 @@ func TestCSVPrinter_ProbeRecords(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewCSVPrinter failed: %v", err)
 	}
-	defer p.done()
 
 	dummyStats := &stats.Statistics{
 		Hostname: "example.com",
@@ -214,7 +212,6 @@ func TestCSVPrinter_FailureRowKeepsSourceAddressColumn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewCSVPrinter failed: %v", err)
 	}
-	defer p.done()
 
 	s := &stats.Statistics{
 		Hostname:                  "example.com",
@@ -269,16 +266,17 @@ func csvTestPrinter(t *testing.T, cfg Config) *CSVPrinter {
 	if err != nil {
 		t.Fatalf("NewCSVPrinter failed: %v", err)
 	}
-	t.Cleanup(p.done)
+	t.Cleanup(func() {
+		_ = p.probeFile.Close()
+		_ = p.statsFile.Close()
+	})
 
 	return p
 }
 
-// readCSV flushes the printer and reads one of its files back.
-func readCSV(t *testing.T, p *CSVPrinter, path string) [][]string {
+// readCSV reads one of the printer's files back.
+func readCSV(t *testing.T, path string) [][]string {
 	t.Helper()
-
-	p.done()
 
 	f, err := os.Open(path)
 	if err != nil {
@@ -331,7 +329,7 @@ func TestCSVHTTPProbeColumns(t *testing.T) {
 	p.PrintStart(probeStats)
 	p.PrintProbeSuccess(probeStats)
 
-	records := readCSV(t, p, p.probeFile.Name())
+	records := readCSV(t, p.probeFile.Name())
 	if len(records) != 2 {
 		t.Fatalf("got %d rows, want a header and one probe", len(records))
 	}
@@ -386,7 +384,7 @@ func TestCSVHTTPFullPageColumns(t *testing.T) {
 		p.PrintStart(probeStats)
 		p.PrintProbeSuccess(probeStats)
 
-		records := readCSV(t, p, p.probeFile.Name())
+		records := readCSV(t, p.probeFile.Name())
 		headers, row := records[0], records[1]
 
 		got := make(map[string]string, len(headers))
@@ -409,7 +407,7 @@ func TestCSVTCPProbeHasNoHTTPOrUDPColumns(t *testing.T) {
 	p.PrintStart(csvTestStats())
 	p.PrintProbeSuccess(csvTestStats())
 
-	records := readCSV(t, p, p.probeFile.Name())
+	records := readCSV(t, p.probeFile.Name())
 	headers := records[0]
 
 	// A TCP run keeps the CSV shape it has always had.
@@ -432,7 +430,7 @@ func TestCSVHTTPProbeWithoutAResponseLeavesItsColumnsEmpty(t *testing.T) {
 	p.PrintStart(probeStats)
 	p.PrintProbeFailure(probeStats)
 
-	records := readCSV(t, p, p.probeFile.Name())
+	records := readCSV(t, p.probeFile.Name())
 	headers, row := records[0], records[1]
 
 	if len(row) != len(headers) {
@@ -492,7 +490,7 @@ func TestCSVUDPProbeColumns(t *testing.T) {
 				p.PrintProbeFailure(probeStats)
 			}
 
-			records := readCSV(t, p, p.probeFile.Name())
+			records := readCSV(t, p.probeFile.Name())
 			headers, row := records[0], records[1]
 
 			got := make(map[string]string, len(headers))
@@ -516,7 +514,7 @@ func TestCSVUDPProbeColumns(t *testing.T) {
 func statsRows(t *testing.T, p *CSVPrinter) map[string]string {
 	t.Helper()
 
-	records := readCSV(t, p, p.statsFile.Name())
+	records := readCSV(t, p.statsFile.Name())
 
 	if len(records) == 0 || records[0][0] != "Statistic" {
 		t.Fatalf("the statistics file does not start with its header: %q", records)
@@ -698,7 +696,7 @@ func TestCSVStatisticsFileHoldsOnlyTheNewestBlock(t *testing.T) {
 	probeStats.TotalSuccessfulProbes = 5
 	captureStdout(t, func() { p.Shutdown(probeStats) })
 
-	records := readCSV(t, p, p.statsFile.Name())
+	records := readCSV(t, p.statsFile.Name())
 
 	headers, blocks := 0, 0
 	for _, record := range records {
