@@ -721,6 +721,7 @@ OpenTelemetry Collector, InfluxDB 환경은
 | `--influxdb-bucket <bucket>` |             | 기록할 InfluxDB 버킷. `--influxdb`와 함께 쓸 때 필수                                                                                                                                                                                                   |
 | `--influxdb-token <token>`   |             | InfluxDB API 토큰. `--influxdb`와 함께 쓸 때 필수. shell 기록에 남지 않도록 `INFLUXDB_TOKEN` 환경 변수로 줄 수도 있음                                                                                                                                  |
 | `--stats-interval <seconds>` | `10`        | OTLP 엔드포인트나 InfluxDB로 통계를 보내는 주기. `--otlp`나 `--influxdb` 없이는 효과 없음                                                                                                                                                              |
+| `--send-interval <seconds>`  | `5`         | OTLP 엔드포인트나 InfluxDB로 결과를 보내는 주기. 마지막 전송 이후 쌓인 결과를 한꺼번에 보냄. `--otlp`나 `--influxdb` 없이는 효과 없음                                                                                                                  |
 | `--source-label <name>`      | 호스트 이름 | `JSON` 이벤트와 OTLP 또는 InfluxDB로 보내는 메트릭에서 이 컴퓨터의 이름을 지정하여, 같은 대상을 프로브하는 여러 컴퓨터를 구별할 수 있게 함. 다른 곳으로 보내는 결과는 지정하지 않으면 호스트 이름이 붙고, 그 컴퓨터에 남는 출력에는 아무것도 붙지 않음 |
 
 ### HTTP(S)와 UDP

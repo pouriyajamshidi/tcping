@@ -706,6 +706,7 @@ OpenTelemetry Collector 和 InfluxDB 环境（包含 Grafana 和 tcping，一条
 | `--influxdb-bucket <bucket>` |        | 要写入的 InfluxDB 存储桶。使用 `--influxdb` 时必需                                                                                                                            |
 | `--influxdb-token <token>`   |        | InfluxDB API 令牌。使用 `--influxdb` 时必需。也可以放在 `INFLUXDB_TOKEN` 环境变量中，避免它出现在 shell 历史记录里                                                            |
 | `--stats-interval <seconds>` | `10`   | 向 OTLP 端点或 InfluxDB 发送统计信息的频率。没有 `--otlp` 或 `--influxdb` 时无效                                                                                              |
+| `--send-interval <seconds>`  | `5`    | 向 OTLP 端点或 InfluxDB 发送结果的频率。上次发送之后的所有结果会一起发送。没有 `--otlp` 或 `--influxdb` 时无效                                                                |
 | `--source-label <name>`      | 主机名 | 在 `JSON` 事件以及通过 OTLP 或发送到 InfluxDB 的指标中为这台机器命名，以便区分探测同一目标的多台机器。发送到其他地方的结果在未指定时带有主机名；留在本机的输出则不带任何标识  |
 
 ### HTTP(S) 和 UDP
