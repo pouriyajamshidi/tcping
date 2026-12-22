@@ -285,10 +285,9 @@ func TestHandleProbeFailure_UsesConfiguredInterfaceAddress(t *testing.T) {
 
 	p.handleProbeFailure(time.Now(), Result{}, errConnRefused)
 
-	wantAddr := &net.TCPAddr{IP: sourceIP}
-	gotAddr, ok := p.statistics.LocalAddr.(*net.TCPAddr)
-	if !ok || !gotAddr.IP.Equal(wantAddr.IP) {
-		t.Errorf("LocalAddr = %v, want %v", p.statistics.LocalAddr, wantAddr)
+	// The port is not known, so it is left out rather than shown as 0.
+	if got := p.statistics.SourceAddr(); got != "10.0.0.5" {
+		t.Errorf("SourceAddr() = %q, want 10.0.0.5", got)
 	}
 }
 

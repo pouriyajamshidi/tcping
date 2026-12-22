@@ -219,7 +219,7 @@ func TestJSONProbeLeavesHostnameOutForIPTarget(t *testing.T) {
 
 func TestJSONProbeTimestampAndSourceAddress(t *testing.T) {
 	s := jsonTestStats()
-	s.LocalAddr = &net.TCPAddr{IP: net.ParseIP("192.168.1.10")}
+	s.LocalAddr = &net.TCPAddr{IP: net.ParseIP("192.168.1.10"), Port: 4321}
 
 	cfg := Config{WithTimestamp: true, WithSourceAddress: true}
 
@@ -233,7 +233,7 @@ func TestJSONProbeTimestampAndSourceAddress(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			_, data := printOneJSONEvent(t, cfg, tt.print)
 
-			wantFields(t, data, map[string]any{"sourceAddress": "192.168.1.10:0"})
+			wantFields(t, data, map[string]any{"sourceAddress": "192.168.1.10:4321"})
 
 			if _, ok := data["timestamp"]; !ok {
 				t.Error("field \"timestamp\" is missing")

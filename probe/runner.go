@@ -201,7 +201,7 @@ func (p *Runner) handleProbeFailure(pingTime time.Time, probeResult Result, err 
 	s.LastUnsuccessfulProbe = pingTime
 
 	// Mostly nil, as a failed probe rarely got as far as a connection. With
-	// -I we still know which address it went out from.
+	// -I we still know which address it went out from, but not which port.
 	s.LocalAddr = probeResult.LocalAddr
 	if s.LocalAddr == nil && p.config.NetworkInterface.Use {
 		// Through a proxy, the probes connect to the proxy rather than the
@@ -213,7 +213,7 @@ func (p *Runner) handleProbeFailure(pingTime time.Time, probeResult Result, err 
 
 		localIP := p.config.NetworkInterface.LocalIPFor(connectIP)
 		if localIP != nil {
-			s.LocalAddr = &net.TCPAddr{IP: localIP}
+			s.LocalAddr = &net.IPAddr{IP: localIP}
 		}
 	}
 

@@ -947,3 +947,26 @@ func TestRunTranscript_FailureReason(t *testing.T) {
 		wantLines(t, out, "TCP_conn=1\n")
 	})
 }
+
+// With -I, a probe that never connected still has a source address, but no
+// port to go with it. It used to show port 0.
+func TestRunTranscript_SourceAddressOfAFailedProbe(t *testing.T) {
+	cfg := config.Config{
+		Hostname:              "example.com",
+		IP:                    netip.MustParseAddr("93.184.216.34"),
+		Port:                  443,
+		Protocol:              config.TCP,
+		IntervalBetweenProbes: 20 * time.Millisecond,
+		ProbesBeforeQuit:      1,
+		NetworkInterface:      nic.NetworkInterface{Use: true, SourceIPv4: net.IPv4(10, 0, 0, 5)},
+	}
+	printer := NewPlainPrinter(Config{WithSourceAddress: true})
+	pinger := &scriptedPinger{outcomes: []bool{false}}
+	runner := probe.NewRunner(pinger, printer, cfg, stats.NewStatistics(cfg), nil)
+
+	out := captureStdout(t, func() {
+		runner.Run(context.Background())
+	})
+
+	wantLines(t, out, "on port 443 using 10.0.0.5 TCP_conn=1")
+}
