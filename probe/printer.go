@@ -10,20 +10,23 @@ type Printer interface {
 	PrintStart(s *stats.Statistics)
 
 	// PrintNameResolutionDuration should report how long the hostname
-	// lookup that just finished took. It is called after every lookup made
-	// during the run, by -r or by -resolve-every-probe. The lookup made at
-	// startup is reported by PrintStart.
+	// lookup that just finished took. It is only called after a lookup made
+	// by -r. The lookup made at startup is reported by PrintStart, and the
+	// ones made by --resolve-every-probe are reported with their probe.
 	PrintNameResolutionDuration(s *stats.Statistics)
 
 	// PrintProbeSuccess should print a message after each successful probe.
 	// When the probe ended an outage, Statistics.EndedDowntime says how
 	// long it lasted, and reporting that is part of reporting the probe.
+	// So is the time the hostname lookup took, when
+	// Statistics.ResolvedThisProbe says there was one for this probe.
 	PrintProbeSuccess(s *stats.Statistics)
 
 	// PrintProbeFailure should print a message after each failed probe.
 	// When the probe ended a run of successes, Statistics.EndedUptime says
 	// how long they lasted, and reporting that is part of reporting the
-	// probe.
+	// probe. So is the time the hostname lookup took, the same as in
+	// PrintProbeSuccess.
 	PrintProbeFailure(s *stats.Statistics)
 
 	// PrintStatistics should print all the statistics.

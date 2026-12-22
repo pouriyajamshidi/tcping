@@ -75,6 +75,8 @@ type jsonProbe struct {
 	// Left out of every probe that ended neither, which is most of them.
 	EndedUptime   string `json:"endedUptime,omitempty"`
 	EndedDowntime string `json:"endedDowntime,omitempty"`
+	// Only with --resolve-every-probe.
+	NameResolutionDuration string `json:"nameResolutionDurationMs,omitempty"`
 	// Why the probe failed, e.g. "certificate expired". Left out of every
 	// successful probe.
 	Reason    string    `json:"reason,omitempty"`
@@ -222,8 +224,8 @@ func (p *JSONPrinter) PrintStart(s *stats.Statistics) {
 	p.encode("start", start)
 }
 
-// PrintNameResolutionDuration emits how long a hostname lookup made during
-// the run took.
+// PrintNameResolutionDuration emits how long a hostname resolution retry
+// took.
 func (p *JSONPrinter) PrintNameResolutionDuration(s *stats.Statistics) {
 	p.encode("nameResolution", jsonNameResolution{
 		DurationMs: s.NameResolutionDurationStr(),
@@ -250,6 +252,10 @@ func (p *JSONPrinter) PrintProbeSuccess(s *stats.Statistics) {
 
 	if s.EndedDowntime != 0 {
 		data.EndedDowntime = s.EndedDowntimeDuration()
+	}
+
+	if s.ResolvedThisProbe {
+		data.NameResolutionDuration = s.NameResolutionDurationStr()
 	}
 
 	if p.cfg.WithTimestamp {
@@ -283,6 +289,10 @@ func (p *JSONPrinter) PrintProbeFailure(s *stats.Statistics) {
 
 	if s.EndedUptime != 0 {
 		data.EndedUptime = s.EndedUptimeDuration()
+	}
+
+	if s.ResolvedThisProbe {
+		data.NameResolutionDuration = s.NameResolutionDurationStr()
 	}
 
 	if p.cfg.WithTimestamp {

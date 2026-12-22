@@ -82,8 +82,8 @@ type Statistics struct {
 	RTTResults                RTTResult     // Running min/average/max/stddev RTT across the entire run.
 	NameResolutionDuration    time.Duration // How long the most recent hostname resolution (initial or a retry) took. Meaningless (and zero) when DestIsIP.
 	// True when ResolveEveryProbe just resolved successfully for this
-	// probe. Lets PrintProbeSuccess/PrintProbeFailure fold
-	// NameResolutionDuration into their own line instead of a separate one.
+	// probe, so PrintProbeSuccess and PrintProbeFailure have to report
+	// NameResolutionDuration too.
 	ResolvedThisProbe bool
 	HTTP              HTTPInfo // Details of the most recent HTTP(S) probe. Zero for TCP probes.
 	UDP               UDPInfo  // Details of the most recent UDP probe. Zero for the other probe types.

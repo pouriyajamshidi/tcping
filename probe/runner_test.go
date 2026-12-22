@@ -530,9 +530,9 @@ func TestRun_StopsAfterProbesBeforeQuit(t *testing.T) {
 	}
 }
 
-// PrintNameResolutionDuration is now only about retry-resolve (the initial
-// resolution time is folded into PrintStart's own line instead), so a
-// successful retry must print it and update Statistics.NameResolutionDuration.
+// PrintNameResolutionDuration is only about retry-resolve (PrintStart and the
+// probes report the other lookups), so a successful retry must print it and
+// update Statistics.NameResolutionDuration.
 func TestRun_PrintsNameResolutionDurationOnSuccessfulRetryResolve(t *testing.T) {
 	pinger := alwaysFails()
 	cfg := config.Config{
@@ -774,12 +774,12 @@ func TestRun_ResolveEveryProbe_ResolvesBeforeEachProbe(t *testing.T) {
 		t.Errorf("RetriedHostnameLookups = %d, want 0 (a lookup before every probe is not a retry)", p.statistics.RetriedHostnameLookups)
 	}
 	if !p.statistics.ResolvedThisProbe {
-		t.Error("ResolvedThisProbe = false, want true (so color/plain fold the duration into their own probe line)")
+		t.Error("ResolvedThisProbe = false, want true (so the printers report the lookup time with the probe)")
 	}
 
 	snap := printer.snapshot()
-	if snap.nameResolutionCalls != 3 {
-		t.Errorf("PrintNameResolutionDuration called %d times, want 3", snap.nameResolutionCalls)
+	if snap.nameResolutionCalls != 0 {
+		t.Errorf("PrintNameResolutionDuration called %d times, want 0 (the probe reports the lookup time)", snap.nameResolutionCalls)
 	}
 	if snap.retryCalls != 0 {
 		t.Errorf("PrintRetryingToResolve called %d times, want 0 (this isn't a failure-triggered retry)", snap.retryCalls)
@@ -1037,7 +1037,7 @@ func TestResolveHostname_RecordsDuration(t *testing.T) {
 	p, _ := newTestRunner(nil, cfg)
 	p.statistics.Hostname = "127.0.0.1"
 
-	if !p.resolveHostname(false) {
+	if !p.resolveHostname() {
 		t.Fatal("resolveHostname() = false, want true")
 	}
 
@@ -1066,7 +1066,7 @@ func TestResolveHostname_SameAddressUpdatesDurationOnly(t *testing.T) {
 		{Addr: netip.MustParseAddr("127.0.0.1")},
 	}
 
-	if !p.resolveHostname(false) {
+	if !p.resolveHostname() {
 		t.Fatal("resolveHostname() = false, want true")
 	}
 

@@ -103,12 +103,9 @@ type Pinger interface {
 
 // resolveHostname resolves the target's hostname again, recording how long
 // it took and appending a HostnameChange when the address actually changed.
-// It prints the resulting duration on success or the error on failure. When
-// markResolvedThisProbe is true and resolution succeeds, it sets
-// Statistics.ResolvedThisProbe before printing, so PrintProbeSuccess/
-// PrintProbeFailure fold the duration into their own line instead of a
-// separate one. It reports whether the resolution succeeded.
-func (p *Runner) resolveHostname(markResolvedThisProbe bool) bool {
+// It prints the error on failure, and reports whether the resolution
+// succeeded. Printing how long it took is up to the caller.
+func (p *Runner) resolveHostname() bool {
 	s := p.statistics
 
 	start := time.Now()
@@ -130,12 +127,6 @@ func (p *Runner) resolveHostname(markResolvedThisProbe bool) bool {
 			Duration: duration,
 		})
 	}
-
-	if markResolvedThisProbe {
-		s.ResolvedThisProbe = true
-	}
-
-	p.printer.PrintNameResolutionDuration(s)
 
 	return true
 }
@@ -331,7 +322,8 @@ func (p *Runner) Run(ctx context.Context) {
 		// (e.g. DNS round-robin or a frequently-changing record) rather
 		// than waiting for a failure streak to trigger a retry.
 		if p.config.ResolveEveryProbe && !p.statistics.DestIsIP {
-			p.resolveHostname(true)
+			// The probe reports how long this took.
+			p.statistics.ResolvedThisProbe = p.resolveHostname()
 		}
 
 		pingTime := time.Now()
@@ -378,7 +370,9 @@ func (p *Runner) Run(ctx context.Context) {
 
 			p.printer.PrintRetryingToResolve(p.statistics.Hostname)
 
-			p.resolveHostname(false)
+			if p.resolveHostname() {
+				p.printer.PrintNameResolutionDuration(p.statistics)
+			}
 		}
 
 		return false
