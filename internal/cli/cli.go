@@ -4,6 +4,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -53,7 +54,7 @@ func proxyFor(proxyFlag string, protocol config.Protocol) (*url.URL, error) {
 // decide which address of the proxy the probes connect to. A proxy URL
 // without a port gets the usual one for its scheme.
 func proxyAddress(resolver *dns.Resolver, proxy *url.URL) (netip.AddrPort, error) {
-	ip, err := resolver.ResolveHostname(proxy.Hostname())
+	ip, err := resolver.ResolveHostname(context.Background(), proxy.Hostname())
 	if err != nil {
 		return netip.AddrPort{}, fmt.Errorf("could not resolve the proxy %s: %w", proxy.Hostname(), err)
 	}
@@ -164,7 +165,7 @@ func ProcessUserInput() (config.Config, printers.Config) {
 	var proxyAddr netip.AddrPort
 	if proxy == nil {
 		resolveStart := time.Now()
-		resolvedIP, err = resolver.ResolveHostname(target.hostname)
+		resolvedIP, err = resolver.ResolveHostname(context.Background(), target.hostname)
 		nameResolutionDuration = time.Since(resolveStart)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Could not resolve %s: %v\n", target.hostname, err)

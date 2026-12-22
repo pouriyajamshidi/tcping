@@ -986,6 +986,68 @@ func TestRun_CancelledProbeIsNotAFailure(t *testing.T) {
 	}
 }
 
+// TestRun_CancelledLookupIsNotAFailure covers hitting Ctrl+C while a hostname
+// lookup is in flight. The run must stop right away instead of waiting for
+// the DNS server, and the lookup must not be reported as a failed one.
+func TestRun_CancelledLookupIsNotAFailure(t *testing.T) {
+	tests := []struct {
+		name string
+		cfg  config.Config
+	}{
+		{"-r", config.Config{RetryResolveAfterNFailures: 1}},
+		{"--resolve-every-probe", config.Config{ResolveEveryProbe: true}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+
+			// A DNS server that never replies. The user interrupts as soon as
+			// the lookup reaches it.
+			blackhole, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP("127.0.0.1")})
+			if err != nil {
+				t.Fatalf("failed to start UDP listener: %v", err)
+			}
+			defer blackhole.Close()
+			go func() {
+				buf := make([]byte, 512)
+				for {
+					if _, _, err := blackhole.ReadFrom(buf); err != nil {
+						return
+					}
+					cancel()
+				}
+			}()
+
+			// No DNS timeout, so only the cancellation can end the lookup.
+			tt.cfg.Resolver = newTestResolver(t, blackhole.LocalAddr().String(), 0)
+			tt.cfg.IntervalBetweenProbes = time.Millisecond
+			p, printer := newTestRunner(alwaysFails(), tt.cfg)
+			p.statistics.Hostname = "example.com"
+
+			done := make(chan struct{})
+			go func() {
+				p.Run(ctx)
+				close(done)
+			}()
+
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+				t.Fatal("Run() did not return after its context was cancelled during a lookup")
+			}
+
+			if got := p.statistics.FailedHostnameLookups; got != 0 {
+				t.Errorf("FailedHostnameLookups = %d, want 0: a cancelled lookup is not a failure", got)
+			}
+			if got := printer.snapshot().errorCalls; got != 0 {
+				t.Errorf("PrintError called %d times, want 0", got)
+			}
+		})
+	}
+}
+
 // TestRun_RealFailureStillCounts makes sure the cancellation check above
 // only skips probes we cancelled, not genuine failures.
 func TestRun_RealFailureStillCounts(t *testing.T) {
@@ -1057,7 +1119,7 @@ func TestResolveHostname_RecordsDuration(t *testing.T) {
 	p, _ := newTestRunner(nil, cfg)
 	p.statistics.Hostname = "127.0.0.1"
 
-	if !p.resolveHostname() {
+	if !p.resolveHostname(context.Background()) {
 		t.Fatal("resolveHostname() = false, want true")
 	}
 
@@ -1086,7 +1148,7 @@ func TestResolveHostname_SameAddressUpdatesDurationOnly(t *testing.T) {
 		{Addr: netip.MustParseAddr("127.0.0.1")},
 	}
 
-	if !p.resolveHostname() {
+	if !p.resolveHostname(context.Background()) {
 		t.Fatal("resolveHostname() = false, want true")
 	}
 

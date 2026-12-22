@@ -184,15 +184,14 @@ func unmapAddresses(ipAddrs []netip.Addr) []netip.Addr {
 }
 
 // ResolveHostname handles hostname resolution, giving up after r.timeout
-// (0 means no timeout).
-func (r *Resolver) ResolveHostname(hostname string) (netip.Addr, error) {
+// (0 means no timeout) or when ctx is cancelled.
+func (r *Resolver) ResolveHostname(ctx context.Context, hostname string) (netip.Addr, error) {
 	// Ensure the target isn't already an IP address
 	ip, err := netip.ParseAddr(hostname)
 	if err == nil {
 		return ip, nil
 	}
 
-	ctx := context.Background()
 	if r.timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, r.timeout)
