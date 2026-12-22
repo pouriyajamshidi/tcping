@@ -181,8 +181,6 @@ func ProcessUserInput() (config.Config, printers.Config) {
 	_, err = netip.ParseAddr(target.hostname)
 	targetIsAlreadyIP := err == nil
 
-	shouldRetryResolve := f.retryHostnameResolveAfterNFailures > 0 && !targetIsAlreadyIP
-
 	protocol := target.protocol
 	if f.udpServer {
 		protocol = config.UDP
@@ -216,7 +214,6 @@ func ProcessUserInput() (config.Config, printers.Config) {
 		UDPServer:                  f.udpServer,
 		JSONServer:                 f.jsonServer,
 		Resolver:                   resolver,
-		ShouldRetryResolve:         shouldRetryResolve,
 		ResolveEveryProbe:          f.resolveEveryProbe,
 		RetryResolveAfterNFailures: f.retryHostnameResolveAfterNFailures,
 		NetworkInterface:           networkInterface,

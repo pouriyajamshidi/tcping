@@ -538,7 +538,6 @@ func TestRun_PrintsNameResolutionDurationOnSuccessfulRetryResolve(t *testing.T) 
 	cfg := config.Config{
 		IntervalBetweenProbes:      5 * time.Millisecond,
 		ProbesBeforeQuit:           2,
-		ShouldRetryResolve:         true,
 		RetryResolveAfterNFailures: 1,
 		// A literal IP resolves without touching the network.
 		Resolver: newTestResolver(t, "", time.Second),
@@ -580,7 +579,6 @@ func TestRun_DoesNotPrintNameResolutionDurationOnFailedRetryResolve(t *testing.T
 	cfg := config.Config{
 		IntervalBetweenProbes:      5 * time.Millisecond,
 		ProbesBeforeQuit:           2,
-		ShouldRetryResolve:         true,
 		RetryResolveAfterNFailures: 1,
 		Resolver:                   newTestResolver(t, blackhole.LocalAddr().String(), 200*time.Millisecond),
 	}
@@ -721,7 +719,6 @@ func TestRun_RetriesHostnameResolutionAfterNFailures(t *testing.T) {
 	cfg := config.Config{
 		IntervalBetweenProbes:      5 * time.Millisecond,
 		ProbesBeforeQuit:           3,
-		ShouldRetryResolve:         true,
 		RetryResolveAfterNFailures: 2,
 		// A literal IP resolves without touching the network.
 		Resolver: newTestResolver(t, "", time.Second),
@@ -812,14 +809,13 @@ func TestRun_ResolveEveryProbe_SkippedForLiteralIPTarget(t *testing.T) {
 }
 
 // ResolveEveryProbe supersedes the failure-threshold retry entirely - it
-// must not also trigger the old ShouldRetryResolve path.
-func TestRun_ResolveEveryProbe_TakesPrecedenceOverShouldRetryResolve(t *testing.T) {
+// must not also trigger the RetryResolveAfterNFailures path.
+func TestRun_ResolveEveryProbe_TakesPrecedenceOverRetryResolve(t *testing.T) {
 	pinger := alwaysFails()
 	cfg := config.Config{
 		IntervalBetweenProbes:      5 * time.Millisecond,
 		ProbesBeforeQuit:           2,
 		ResolveEveryProbe:          true,
-		ShouldRetryResolve:         true,
 		RetryResolveAfterNFailures: 1,
 		Resolver:                   newTestResolver(t, "", time.Second),
 	}
@@ -838,6 +834,32 @@ func TestRun_ResolveEveryProbe_TakesPrecedenceOverShouldRetryResolve(t *testing.
 	}
 }
 
+// A literal IP target has no hostname to look up again, however many probes
+// fail.
+func TestRun_RetryResolve_SkippedForLiteralIPTarget(t *testing.T) {
+	pinger := alwaysFails()
+	cfg := config.Config{
+		IntervalBetweenProbes:      5 * time.Millisecond,
+		ProbesBeforeQuit:           3,
+		RetryResolveAfterNFailures: 1,
+		Resolver:                   newTestResolver(t, "", time.Second),
+	}
+	p, printer := newTestRunner(pinger, cfg)
+	p.statistics.Hostname = "127.0.0.1"
+	p.statistics.DestIsIP = true
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	p.Run(ctx)
+
+	if p.statistics.RetriedHostnameLookups != 0 {
+		t.Errorf("RetriedHostnameLookups = %d, want 0 (target is a literal IP)", p.statistics.RetriedHostnameLookups)
+	}
+	if got := printer.snapshot().retryCalls; got != 0 {
+		t.Errorf("PrintRetryingToResolve called %d times, want 0 (target is a literal IP)", got)
+	}
+}
+
 // A retry-resolve that changes the target IP (including to a different
 // address family) must actually change what gets dialed on the next probe,
 // not just what gets displayed - otherwise every probe after the first
@@ -847,7 +869,6 @@ func TestRun_RetryResolveChangesTheActualDialTarget(t *testing.T) {
 	cfg := config.Config{
 		IntervalBetweenProbes:      5 * time.Millisecond,
 		ProbesBeforeQuit:           3,
-		ShouldRetryResolve:         true,
 		RetryResolveAfterNFailures: 1,
 		// Literal IPs resolve without touching the network.
 		Resolver: newTestResolver(t, "", time.Second),

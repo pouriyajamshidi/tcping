@@ -364,8 +364,9 @@ func (p *Runner) Run(ctx context.Context) {
 		}
 
 		failures := p.statistics.OngoingUnsuccessfulProbes
-		if !p.config.ResolveEveryProbe && p.config.ShouldRetryResolve &&
-			failures > 0 && failures%p.config.RetryResolveAfterNFailures == 0 {
+		retryAfter := p.config.RetryResolveAfterNFailures
+		if retryAfter > 0 && !p.config.ResolveEveryProbe && !p.statistics.DestIsIP &&
+			failures > 0 && failures%retryAfter == 0 {
 			p.statistics.RetriedHostnameLookups++
 
 			p.printer.PrintRetryingToResolve(p.statistics.Hostname)
