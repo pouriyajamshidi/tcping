@@ -5,7 +5,9 @@ package printers
 
 import (
 	"fmt"
+	"math"
 	"net/http"
+	"time"
 
 	"github.com/pouriyajamshidi/tcping/v3/probe"
 	"github.com/pouriyajamshidi/tcping/v3/stats"
@@ -35,6 +37,19 @@ func NewPrinter(cfg Config) (probe.Printer, error) {
 	default:
 		return NewColorPrinter(cfg), nil
 	}
+}
+
+// msOf turns a duration into milliseconds, the unit the rest of tcping
+// reports latencies in.
+func msOf(d time.Duration) float64 {
+	return float64(d) / float64(time.Millisecond)
+}
+
+// rttOf widens an RTT to a float64 for the printers that store it as a number.
+// Rounding to three decimals, the precision the console printers use, keeps
+// the widening from turning 2.1 into 2.0999999046325684.
+func rttOf(rtt float32) float64 {
+	return math.Round(float64(rtt)*1000) / 1000
 }
 
 // viaProxy is the part of the start line that names the proxy the probes go
