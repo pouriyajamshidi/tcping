@@ -32,10 +32,6 @@ type sendQueue[T any] struct {
 	mu      sync.Mutex
 	pending []T
 	dropped int // How many were thrown away since that was last reported.
-	limit   int
-
-	// Held for the whole of a flush, so two of them never send at once.
-	sending sync.Mutex
 
 	// Told about every add, in case it has to be sent right away.
 	added   chan struct{}
@@ -51,7 +47,6 @@ func newSendQueue[T any](every time.Duration, batchSize int, send func([]T) bool
 		printError: printError,
 		every:      every,
 		batchSize:  batchSize,
-		limit:      sendQueueLimit,
 		added:      make(chan struct{}, 1),
 		stop:       make(chan struct{}),
 		stopped:    make(chan struct{}),
@@ -79,7 +74,7 @@ func (q *sendQueue[T]) add(items ...T) {
 // trim drops the oldest results once there are more than the limit, and
 // counts them so flush can say so. It must be called with mu held.
 func (q *sendQueue[T]) trim() {
-	if over := len(q.pending) - q.limit; over > 0 {
+	if over := len(q.pending) - sendQueueLimit; over > 0 {
 		q.pending = q.pending[over:]
 		q.dropped += over
 	}
@@ -119,11 +114,9 @@ func (q *sendQueue[T]) run() {
 // flush sends everything waiting, a batch at a time, and reports whether all
 // of it went out. A batch that has to be tried again goes back to the front
 // of the line and ends the flush, so a backend that is down is asked once
-// per interval, or once per add, rather than over and over.
+// per interval, or once per add, rather than over and over. Only run calls
+// it, and close once run has ended, so two of them never send at once.
 func (q *sendQueue[T]) flush() bool {
-	q.sending.Lock()
-	defer q.sending.Unlock()
-
 	for {
 		q.mu.Lock()
 		dropped := q.dropped

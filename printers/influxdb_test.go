@@ -423,7 +423,12 @@ func TestInfluxDBProbesDoNotWaitOnASlowWrite(t *testing.T) {
 	}
 
 	printer.PrintProbeSuccess(influxDBTestStats())
-	go printer.queue.flush()
+
+	flushed := make(chan struct{})
+	go func() {
+		printer.queue.flush()
+		close(flushed)
+	}()
 	<-entered
 
 	probed := make(chan struct{})
@@ -440,6 +445,7 @@ func TestInfluxDBProbesDoNotWaitOnASlowWrite(t *testing.T) {
 
 	close(release)
 	<-probed
+	<-flushed
 	printer.Shutdown(influxDBTestStats())
 
 	mu.Lock()
