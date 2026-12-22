@@ -383,9 +383,7 @@ func hostnameChanges(s *stats.Statistics) string {
 }
 
 func (p *SQLitePrinter) done() {
-	if p.conn != nil {
-		_ = p.conn.Close()
-	}
+	_ = p.conn.Close()
 }
 
 // PrintStart prints a message indicating that TCPing has started.

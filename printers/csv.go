@@ -127,7 +127,6 @@ type CSVPrinter struct {
 	probeFile   *os.File
 	statsFile   *os.File
 	cfg         Config
-	closed      bool // Set by done, so a second call does not close the files again.
 }
 
 // addDateAndCSVExtension builds the name of a CSV file from what the user
@@ -193,30 +192,15 @@ func NewCSVPrinter(cfg Config) (*CSVPrinter, error) {
 }
 
 // done flushes the buffer of writers and closes the probe and stats files.
-// Calling it again does nothing, instead of failing on files that are
-// already closed.
 func (p *CSVPrinter) done() {
-	if p.closed {
-		return
-	}
-	p.closed = true
-
-	if p.probeWriter != nil {
-		p.probeWriter.Flush()
-	}
-	if p.probeFile != nil {
-		if err := p.probeFile.Close(); err != nil {
-			p.printCSVError("failed to close %s: %v", p.probeFile.Name(), err)
-		}
+	p.probeWriter.Flush()
+	if err := p.probeFile.Close(); err != nil {
+		p.printCSVError("failed to close %s: %v", p.probeFile.Name(), err)
 	}
 
-	if p.statsWriter != nil {
-		p.statsWriter.Flush()
-	}
-	if p.statsFile != nil {
-		if err := p.statsFile.Close(); err != nil {
-			p.printCSVError("failed to close %s: %v", p.statsFile.Name(), err)
-		}
+	p.statsWriter.Flush()
+	if err := p.statsFile.Close(); err != nil {
+		p.printCSVError("failed to close %s: %v", p.statsFile.Name(), err)
 	}
 }
 
