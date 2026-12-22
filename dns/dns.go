@@ -67,21 +67,16 @@ func getDialAddress(dnsServer string) (string, error) {
 // interface's address to a loopback destination, so forcing the bind would
 // make every lookup time out instead of just not honoring -I for it.
 func localAddrForDial(network, address string, networkInterface nic.NetworkInterface) net.Addr {
-	host, _, err := net.SplitHostPort(address)
-	if err != nil {
-		host = address
-	}
-
-	serverIP, err := netip.ParseAddr(host)
+	server, err := netip.ParseAddrPort(address)
 	if err != nil {
 		return nil
 	}
 
-	if serverIP.IsLoopback() {
+	if server.Addr().IsLoopback() {
 		return nil
 	}
 
-	localIP := networkInterface.LocalIPFor(serverIP)
+	localIP := networkInterface.LocalIPFor(server.Addr())
 	if localIP == nil {
 		return nil
 	}
