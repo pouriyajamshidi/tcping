@@ -32,8 +32,9 @@ type jsonStreamWriter struct {
 
 // newJSONStreamWriter creates a writer pointed at the given address. The
 // scheme can be left out, so both "localhost:8000/tcping" and
-// "http://localhost:8000/tcping" work.
-func newJSONStreamWriter(address string) (*jsonStreamWriter, error) {
+// "http://localhost:8000/tcping" work. maxUnsent is how many events are kept
+// while the server is down.
+func newJSONStreamWriter(address string, maxUnsent int) (*jsonStreamWriter, error) {
 	if !strings.Contains(address, "://") {
 		address = "http://" + address
 	}
@@ -53,7 +54,7 @@ func newJSONStreamWriter(address string) (*jsonStreamWriter, error) {
 	}
 	// A batch of one, since every event is a POST of its own, and no
 	// interval, so a collector still sees each event as it happens.
-	w.queue = newSendQueue(0, 1, w.send, w.printError)
+	w.queue = newSendQueue(0, 1, maxUnsent, w.send, w.printError)
 
 	return w, nil
 }

@@ -33,7 +33,7 @@ _tcping() {
 		mapfile -t COMPREPLY < <(compgen -W "$interfaces" -- "$cur")
 		return
 		;;
-	c | i | t | r | dns-server | dns-timeout | stats-interval | send-interval | source-label | \
+	c | i | t | r | dns-server | dns-timeout | stats-interval | send-interval | max-unsent | source-label | \
 		json-url | proxy | otlp | otlp-header | influxdb | influxdb-org | influxdb-bucket | influxdb-token)
 		# These need a value we cannot guess. Complete nothing rather
 		# than offering flags where a value belongs.
@@ -47,7 +47,7 @@ _tcping() {
 		-D --no-color --show-source-address --failures-only --no-stats -v
 		-j --pretty --json-url --csv --csv-no-timestamp --sqlite
 		--otlp --otlp-header --influxdb --influxdb-org --influxdb-bucket --influxdb-token
-		--stats-interval --send-interval --source-label
+		--stats-interval --send-interval --max-unsent --source-label
 		--insecure --full-page --proxy --udp-server --json-server"
 
 	if [[ $cur == -* ]]; then

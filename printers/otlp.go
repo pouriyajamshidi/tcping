@@ -175,7 +175,7 @@ func NewOTLPPrinter(cfg Config) (*OTLPPrinter, error) {
 		headerValue:   headerValue,
 		cfg:           cfg,
 	}
-	p.queue = newSendQueue(sendInterval, otlpBatchSize, p.send, p.printOTLPError)
+	p.queue = newSendQueue(sendInterval, otlpBatchSize, cfg.MaxUnsent, p.send, p.printOTLPError)
 
 	return p, nil
 }

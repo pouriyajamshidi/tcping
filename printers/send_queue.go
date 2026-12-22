@@ -5,12 +5,10 @@ import (
 	"time"
 )
 
-// The most results a sendQueue holds while the backend cannot be reached. At
-// one probe a second that is somewhere between a quarter of an hour and an
-// hour of them, depending on the backend and the probe type. Past that the
-// oldest are dropped, so a backend that stays down does not make tcping grow
-// forever.
-const sendQueueLimit = 10_000
+// Used when the caller did not ask for a limit. At one probe a second that is
+// somewhere between a quarter of an hour and a few hours of results, depending
+// on the backend and the probe type, and it takes 2 to 5 MB.
+const defaultMaxUnsent = 10_000
 
 // sendQueue holds the results a printer has not sent yet and sends them from
 // a goroutine of its own, so the probing never waits on the network. A
@@ -28,6 +26,10 @@ type sendQueue[T any] struct {
 	every time.Duration
 	// The most results a single send carries.
 	batchSize int
+	// The most results held while the backend cannot be reached. Past that
+	// the oldest are dropped, so a backend that stays down does not make
+	// tcping grow forever.
+	maxUnsent int
 
 	mu      sync.Mutex
 	pending []T
@@ -40,13 +42,19 @@ type sendQueue[T any] struct {
 }
 
 // newSendQueue starts a sendQueue that hands what it is given to send, every
-// so often or right away, at most batchSize results at a time.
-func newSendQueue[T any](every time.Duration, batchSize int, send func([]T) bool, printError func(string, ...any)) *sendQueue[T] {
+// so often or right away, at most batchSize results at a time. It holds at
+// most maxUnsent results, or defaultMaxUnsent when that is zero.
+func newSendQueue[T any](every time.Duration, batchSize, maxUnsent int, send func([]T) bool, printError func(string, ...any)) *sendQueue[T] {
+	if maxUnsent <= 0 {
+		maxUnsent = defaultMaxUnsent
+	}
+
 	q := &sendQueue[T]{
 		send:       send,
 		printError: printError,
 		every:      every,
 		batchSize:  batchSize,
+		maxUnsent:  maxUnsent,
 		added:      make(chan struct{}, 1),
 		stop:       make(chan struct{}),
 		stopped:    make(chan struct{}),
@@ -74,7 +82,7 @@ func (q *sendQueue[T]) add(items ...T) {
 // trim drops the oldest results once there are more than the limit, and
 // counts them so flush can say so. It must be called with mu held.
 func (q *sendQueue[T]) trim() {
-	if over := len(q.pending) - sendQueueLimit; over > 0 {
+	if over := len(q.pending) - q.maxUnsent; over > 0 {
 		q.pending = q.pending[over:]
 		q.dropped += over
 	}

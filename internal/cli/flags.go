@@ -122,6 +122,7 @@ type flags struct {
 
 	statsInterval float64
 	sendInterval  float64
+	maxUnsent     int
 
 	sourceLabel string
 
@@ -346,6 +347,15 @@ func registerFlags() *flags {
 		Everything since the last send goes out together. No effect without
 		the -otlp or -influxdb flag.`)
 
+	flag.IntVar(&f.maxUnsent,
+		"max-unsent",
+		10_000,
+		`How many results to keep while the server they are sent to is down.
+		Past that the oldest are dropped. A probe is about one result, or 4
+		and more with -otlp. Each 10,000 take about 5 MB of memory. Raise it
+		with a long -send-interval, since everything between two sends has to
+		fit. No effect without the -json-url, -otlp or -influxdb flag.`)
+
 	flag.StringVar(&f.sourceLabel,
 		"source-label",
 		"",
@@ -459,6 +469,11 @@ func (f *flags) validate() {
 		os.Exit(1)
 	}
 
+	if (f.jsonURL != "" || f.otlpURL != "" || f.influxDBURL != "") && f.maxUnsent <= 0 {
+		fmt.Fprintln(os.Stderr, "The number of unsent results to keep should be more than 0")
+		os.Exit(1)
+	}
+
 	// A negative timeout is a deadline that has already passed, so every
 	// probe or lookup would fail before it was even sent.
 	if f.timeout < 0 {
@@ -527,6 +542,7 @@ func (f *flags) newPrinterConfig(target string, port uint16) printers.Config {
 
 		StatsInterval: secondsToDuration(f.statsInterval),
 		SendInterval:  secondsToDuration(f.sendInterval),
+		MaxUnsent:     f.maxUnsent,
 		SourceLabel:   sourceLabel,
 	}
 }

@@ -392,6 +392,16 @@ func TestValidateRejectsFlagsThatDoNotGoTogether(t *testing.T) {
 			want:  "Send interval should be more than 0 seconds",
 		},
 		{
+			name:  "keeping zero unsent results with a JSON URL",
+			flags: flags{jsonURL: "http://localhost:8000", maxUnsent: 0, intervalBetweenProbes: 1},
+			want:  "The number of unsent results to keep should be more than 0",
+		},
+		{
+			name:  "keeping a negative number of unsent results with an OTLP URL",
+			flags: flags{otlpURL: "http://localhost:4318", statsInterval: 10, sendInterval: 5, maxUnsent: -1, intervalBetweenProbes: 1},
+			want:  "The number of unsent results to keep should be more than 0",
+		},
+		{
 			name:  "a negative timeout",
 			flags: flags{timeout: -1, intervalBetweenProbes: 1},
 			want:  "Timeout should be 0 or more seconds",
@@ -457,7 +467,7 @@ func TestValidateAcceptsFlagsThatGoTogether(t *testing.T) {
 		},
 		{
 			name:  "JSON output sent to a URL",
-			flags: flags{outputJSON: true, jsonURL: "http://localhost:8000", intervalBetweenProbes: 1},
+			flags: flags{outputJSON: true, jsonURL: "http://localhost:8000", maxUnsent: 10_000, intervalBetweenProbes: 1},
 		},
 		{
 			name:  "omitting statistics on terminal output",
@@ -470,6 +480,10 @@ func TestValidateAcceptsFlagsThatGoTogether(t *testing.T) {
 		{
 			name:  "a send interval of zero without an OTLP or InfluxDB URL",
 			flags: flags{sendInterval: 0, intervalBetweenProbes: 1},
+		},
+		{
+			name:  "keeping zero unsent results without a server to send to",
+			flags: flags{maxUnsent: 0, intervalBetweenProbes: 1},
 		},
 	}
 
