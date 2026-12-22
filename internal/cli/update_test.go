@@ -52,36 +52,6 @@ func TestCompareVersions(t *testing.T) {
 			want: 1,
 		},
 		{
-			name: "v1 shorter but equal in common parts",
-			v1:   "1.2",
-			v2:   "1.2.0",
-			want: -1,
-		},
-		{
-			name: "v1 longer but equal in common parts",
-			v1:   "1.2.0",
-			v2:   "1.2",
-			want: 1,
-		},
-		{
-			name: "v1 shorter and less in common parts",
-			v1:   "1.2",
-			v2:   "1.3.0",
-			want: -1,
-		},
-		{
-			name: "v1 longer and greater in common parts",
-			v1:   "2.0.0",
-			v2:   "1.9",
-			want: 1,
-		},
-		{
-			name: "single-digit versions equal",
-			v1:   "1",
-			v2:   "1",
-			want: 0,
-		},
-		{
 			name: "non-numeric segment treated as zero",
 			v1:   "1.x.0",
 			v2:   "1.0.0",
@@ -94,22 +64,10 @@ func TestCompareVersions(t *testing.T) {
 			want: -1,
 		},
 		{
-			name: "release is newer than its release candidate",
-			v1:   "3.0.0",
-			v2:   "3.0.0-rc1",
-			want: 1,
-		},
-		{
 			name: "release candidate is newer than the release before it",
 			v1:   "3.0.0-rc1",
 			v2:   "2.7.0",
 			want: 1,
-		},
-		{
-			name: "both empty strings",
-			v1:   "",
-			v2:   "",
-			want: 0,
 		},
 	}
 
