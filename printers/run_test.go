@@ -96,7 +96,6 @@ func (r scriptedRun) run(t *testing.T) string {
 		ShowFailuresOnly:           r.showFailuresOnly,
 		Resolver:                   r.resolver,
 		ResolveEveryProbe:          r.resolver != nil && r.retryResolveAfter == 0,
-		ShouldRetryResolve:         r.retryResolveAfter > 0,
 		RetryResolveAfterNFailures: r.retryResolveAfter,
 	}
 

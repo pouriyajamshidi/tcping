@@ -18,15 +18,14 @@ type Config struct {
 	IP                         netip.Addr // Zero when Proxy is set, as the proxy looks the hostname up.
 	Port                       uint16
 	Protocol                   Protocol
-	RetryResolveAfterNFailures uint
+	RetryResolveAfterNFailures uint // Resolve the hostname again each time this many probes fail in a row. 0 means never.
 	ProbesBeforeQuit           uint
 	Timeout                    time.Duration
 	IntervalBetweenProbes      time.Duration
 	NetworkInterface           nic.NetworkInterface
-	TargetIsIP                 bool          // Flag indicating whether the destination is an IP address (not a hostname).
-	NameResolutionDuration     time.Duration // How long the initial hostname resolution took. Meaningless (and unset) when TargetIsIP.
-	ShouldRetryResolve         bool
-	ResolveEveryProbe          bool           // Resolve the hostname before every probe, superseding ShouldRetryResolve.
+	TargetIsIP                 bool           // Flag indicating whether the destination is an IP address (not a hostname).
+	NameResolutionDuration     time.Duration  // How long the initial hostname resolution took. Meaningless (and unset) when TargetIsIP.
+	ResolveEveryProbe          bool           // Resolve the hostname before every probe, superseding RetryResolveAfterNFailures.
 	ShowFailuresOnly           bool           // Only print probe failures.
 	SkipTLSVerify              bool           // Do not check the certificate of an https:// target or proxy.
 	FullPage                   bool           // Read the whole response body, so the probe times the full download. HTTP(S) targets only.
