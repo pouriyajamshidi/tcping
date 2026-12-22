@@ -28,6 +28,6 @@ type Config struct {
 	InfluxDBBucket string // InfluxDB bucket to write to.
 	InfluxDBToken  string // InfluxDB API token, from the -influxdb-token flag or the INFLUXDB_TOKEN environment variable.
 
-	StatsInterval time.Duration // How often the run summary is sent to the OTLP endpoint or InfluxDB.
+	StatsInterval time.Duration // How often the run summary is sent to the OTLP endpoint or InfluxDB. Defaults to 10 seconds.
 	SourceLabel   string        // Names the machine tcping runs on in the metrics sent to the OTLP endpoint and InfluxDB. Defaults to the hostname.
 }
