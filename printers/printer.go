@@ -5,9 +5,7 @@ package printers
 
 import (
 	"fmt"
-	"io"
 	"net/http"
-	"os"
 
 	"github.com/pouriyajamshidi/tcping/v3/probe"
 	"github.com/pouriyajamshidi/tcping/v3/stats"
@@ -37,16 +35,6 @@ func NewPrinter(cfg Config) (probe.Printer, error) {
 	default:
 		return NewColorPrinter(cfg), nil
 	}
-}
-
-// writerOrStdout is where a printer's output goes: what the config asks for,
-// or the terminal when it asks for nothing.
-func writerOrStdout(cfg Config) io.Writer {
-	if cfg.Writer == nil {
-		return os.Stdout
-	}
-
-	return cfg.Writer
 }
 
 // viaProxy is the part of the start line that names the proxy the probes go

@@ -1,7 +1,6 @@
 package printers
 
 import (
-	"bytes"
 	"encoding/json"
 	"io"
 	"net"
@@ -44,20 +43,17 @@ func jsonTestPrinter(t *testing.T, cfg Config) *JSONPrinter {
 	return p
 }
 
-// jsonEvents runs f and returns everything the printer wrote, decoded. The
-// printer writes to a buffer of our own rather than to stdout, which is what
-// Config.Writer is for.
+// jsonEvents runs f and returns everything the printer wrote, decoded.
 func jsonEvents(t *testing.T, cfg Config, f func(p *JSONPrinter)) []map[string]any {
 	t.Helper()
 
-	var out bytes.Buffer
-	cfg.Writer = &out
-
-	f(jsonTestPrinter(t, cfg))
+	out := captureStdout(t, func() {
+		f(jsonTestPrinter(t, cfg))
+	})
 
 	var events []map[string]any
 
-	decoder := json.NewDecoder(&out)
+	decoder := json.NewDecoder(strings.NewReader(out))
 	for {
 		var event map[string]any
 
@@ -523,9 +519,7 @@ func TestJSONSimpleEvents(t *testing.T) {
 }
 
 // Every event has to be on a line of its own so the output can be piped
-// into something that reads it a line at a time. It is also the one test that
-// leaves Config.Writer unset, so it is what proves the output still lands on
-// the terminal when nobody asks for somewhere else.
+// into something that reads it a line at a time.
 func TestJSONPrintsOneEventPerLine(t *testing.T) {
 	s := jsonTestStats()
 
@@ -588,12 +582,12 @@ func TestJSONEventsLeaveOutAnEmptySourceLabel(t *testing.T) {
 }
 
 func TestJSONPrettyPrint(t *testing.T) {
-	var out bytes.Buffer
+	out := captureStdout(t, func() {
+		jsonTestPrinter(t, Config{PrettyJSON: true}).PrintStart(jsonTestStats())
+	})
 
-	jsonTestPrinter(t, Config{PrettyJSON: true, Writer: &out}).PrintStart(jsonTestStats())
-
-	if !strings.Contains(out.String(), "\n\t\"type\"") {
-		t.Errorf("output is not indented: %q", out.String())
+	if !strings.Contains(out, "\n\t\"type\"") {
+		t.Errorf("output is not indented: %q", out)
 	}
 }
 
