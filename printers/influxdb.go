@@ -452,9 +452,8 @@ func (p *InfluxDBPrinter) PrintError(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, format+"\n", args...)
 }
 
-// Shutdown writes the final statistics, along with every line still
-// waiting to be written, and closes the connection to InfluxDB. Statistics
-// are already finalized by finalizeStatistics by the time this runs.
+// Shutdown writes the final statistics, along with every line still waiting
+// to be written, and closes the connection to InfluxDB.
 func (p *InfluxDBPrinter) Shutdown(s *stats.Statistics) {
 	p.PrintStatistics(s)
 	p.queue.close()
