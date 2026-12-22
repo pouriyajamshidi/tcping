@@ -57,12 +57,7 @@ func permuteArgs(args []string) {
 		option := strings.TrimLeft(arg, "-")
 
 		if flagsWithValues[option] {
-			if i+1 >= len(args) {
-				fmt.Fprintf(os.Stderr, "-%s option requires a value\n", option)
-				usage()
-			}
-
-			if strings.HasPrefix(args[i+1], "-") {
+			if i+1 >= len(args) || strings.HasPrefix(args[i+1], "-") {
 				fmt.Fprintf(os.Stderr, "-%s option requires a value\n", option)
 				usage()
 			}
