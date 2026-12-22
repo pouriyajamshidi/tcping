@@ -105,12 +105,19 @@ type Pinger interface {
 // it took and appending a HostnameChange when the address actually changed.
 // It prints the error on failure, and reports whether the resolution
 // succeeded. Printing how long it took is up to the caller.
-func (p *Runner) resolveHostname() bool {
+func (p *Runner) resolveHostname(ctx context.Context) bool {
 	s := p.statistics
 
 	start := time.Now()
-	newIP, err := p.config.Resolver.ResolveHostname(s.Hostname)
+	newIP, err := p.config.Resolver.ResolveHostname(ctx, s.Hostname)
 	duration := time.Since(start)
+
+	// A lookup we cancelled ourselves, when the user hits Ctrl+C while it is
+	// in flight, is not a failed lookup.
+	if err != nil && ctx.Err() != nil {
+		return false
+	}
+
 	if err != nil {
 		s.FailedHostnameLookups++
 		p.printer.PrintError("%s", err.Error())
@@ -323,7 +330,7 @@ func (p *Runner) Run(ctx context.Context) {
 		// than waiting for a failure streak to trigger a retry.
 		if p.config.ResolveEveryProbe && !p.statistics.DestIsIP {
 			// The probe reports how long this took.
-			p.statistics.ResolvedThisProbe = p.resolveHostname()
+			p.statistics.ResolvedThisProbe = p.resolveHostname(ctx)
 		}
 
 		pingTime := time.Now()
@@ -371,7 +378,7 @@ func (p *Runner) Run(ctx context.Context) {
 
 			p.printer.PrintRetryingToResolve(p.statistics.Hostname)
 
-			if p.resolveHostname() {
+			if p.resolveHostname(ctx) {
 				p.printer.PrintNameResolutionDuration(p.statistics)
 			}
 		}

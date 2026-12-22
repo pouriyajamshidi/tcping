@@ -298,7 +298,7 @@ func TestNewResolver_TimeoutIsConfigurable(t *testing.T) {
 	}
 
 	start := time.Now()
-	_, err = r.ResolveHostname("example.com")
+	_, err = r.ResolveHostname(context.Background(), "example.com")
 	elapsed := time.Since(start)
 
 	if err == nil {
@@ -322,7 +322,7 @@ func TestNewResolver_ZeroTimeoutMeansNoDeadline(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		_, _ = r.ResolveHostname("example.com")
+		_, _ = r.ResolveHostname(context.Background(), "example.com")
 		close(done)
 	}()
 
@@ -404,7 +404,7 @@ func TestResolveHostname_AsksOnlyForTheFamilyInUse(t *testing.T) {
 				t.Fatalf("NewResolver() error = %v", err)
 			}
 
-			if _, err := r.ResolveHostname("example.com"); err == nil {
+			if _, err := r.ResolveHostname(context.Background(), "example.com"); err == nil {
 				t.Fatal("ResolveHostname() error = nil, want a timeout error")
 			}
 
