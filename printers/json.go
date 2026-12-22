@@ -3,6 +3,8 @@ package printers
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"os"
 
 	"github.com/pouriyajamshidi/tcping/v3/stats"
 )
@@ -20,7 +22,7 @@ type JSONPrinter struct {
 // NewJSONPrinter creates a JSON printer writing to the destination in cfg:
 // an HTTP server when one was given, the terminal otherwise.
 func NewJSONPrinter(cfg Config) (*JSONPrinter, error) {
-	writer := writerOrStdout(cfg)
+	var writer io.Writer = os.Stdout
 
 	var stream *jsonStreamWriter
 	if cfg.JSONURL != "" {

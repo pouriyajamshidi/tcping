@@ -1,7 +1,6 @@
 package printers
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"net"
@@ -332,15 +331,15 @@ func TestRunTranscript_ThroughAProxy(t *testing.T) {
 // The JSON output is read by other programs, so the run has to come through
 // as the same sequence of events the terminal shows as lines.
 func TestRunTranscript_JSONEvents(t *testing.T) {
-	var events bytes.Buffer
-
-	scriptedRun{
-		printer:    jsonTestPrinter(t, Config{Writer: &events}),
-		outcomes:   upDownUp,
-		enterAfter: 4,
-	}.run(t)
-
-	out := events.String()
+	// The printer picks up stdout when it is created, so it has to be created
+	// after the capturing has started.
+	out := captureStdout(t, func() {
+		scriptedRun{
+			printer:    jsonTestPrinter(t, Config{}),
+			outcomes:   upDownUp,
+			enterAfter: 4,
+		}.run(t)
+	})
 
 	eventType := regexp.MustCompile(`"type":"([a-zA-Z]+)"`)
 
@@ -384,17 +383,16 @@ func TestRunTranscript_JSONEvents(t *testing.T) {
 // Through a proxy there is no address of our own to report, so the JSON
 // leaves the field out rather than sending an empty one.
 func TestRunTranscript_JSONThroughAProxy(t *testing.T) {
-	var events bytes.Buffer
 	proxy, _ := url.Parse("http://proxy.example.com:3128")
 
-	scriptedRun{
-		printer:  jsonTestPrinter(t, Config{Writer: &events}),
-		outcomes: []bool{true, false},
-		protocol: config.HTTPS,
-		proxy:    proxy,
-	}.run(t)
-
-	out := events.String()
+	out := captureStdout(t, func() {
+		scriptedRun{
+			printer:  jsonTestPrinter(t, Config{}),
+			outcomes: []bool{true, false},
+			protocol: config.HTTPS,
+			proxy:    proxy,
+		}.run(t)
+	})
 
 	wantLines(t, out, `"hostname":"example.com"`, `"proxy":"http://proxy.example.com:3128"`)
 	wantNoLines(t, out, "ipAddress", "nameResolution", "hostnameResolveRetries")
