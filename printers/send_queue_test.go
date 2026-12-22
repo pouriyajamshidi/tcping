@@ -130,13 +130,16 @@ func TestSendQueueTriesAgainAfterAFailure(t *testing.T) {
 func TestSendQueueDropsTheOldestWhenFull(t *testing.T) {
 	r := &queueRecorder{}
 	q := newSendQueue(time.Hour, 1000, r.send, r.printError)
-	q.limit = 3
 
-	q.add(1, 2, 3, 4, 5)
+	for i := range sendQueueLimit + 2 {
+		q.add(i)
+	}
 	q.flush()
 
-	if got, want := r.sent(), []int{3, 4, 5}; !slices.Equal(got, want) {
-		t.Errorf("sent %v, want %v", got, want)
+	// 0 and 1 are the oldest, so the rest starts at 2.
+	got := r.sent()
+	if len(got) != sendQueueLimit || got[0] != 2 {
+		t.Errorf("sent %d results starting at %d, want %d starting at 2", len(got), got[0], sendQueueLimit)
 	}
 
 	want := []string{"the buffer of unsent results was full, so the 2 oldest were dropped"}

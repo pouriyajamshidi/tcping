@@ -402,7 +402,12 @@ func TestOTLPProbesDoNotWaitOnASlowSend(t *testing.T) {
 	}
 
 	printer.PrintProbeSuccess(otlpTestStats())
-	go printer.queue.flush()
+
+	flushed := make(chan struct{})
+	go func() {
+		printer.queue.flush()
+		close(flushed)
+	}()
 	<-entered
 
 	probed := make(chan struct{})
@@ -419,6 +424,7 @@ func TestOTLPProbesDoNotWaitOnASlowSend(t *testing.T) {
 
 	close(release)
 	<-probed
+	<-flushed
 	printer.Shutdown(otlpTestStats())
 
 	mu.Lock()
