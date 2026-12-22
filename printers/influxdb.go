@@ -454,9 +454,7 @@ func (p *InfluxDBPrinter) PrintError(format string, args ...any) {
 
 // Shutdown writes the final statistics, along with every line still
 // waiting to be written, and closes the connection to InfluxDB. Statistics
-// are already finalized by finalizeStatistics by the time this runs. It does
-// not exit the program - that decision belongs to the caller, not the
-// printer.
+// are already finalized by finalizeStatistics by the time this runs.
 func (p *InfluxDBPrinter) Shutdown(s *stats.Statistics) {
 	p.PrintStatistics(s)
 	p.queue.close()

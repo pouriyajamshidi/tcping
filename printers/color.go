@@ -257,8 +257,7 @@ func (p *ColorPrinter) PrintError(format string, args ...any) {
 }
 
 // Shutdown prints statistics. Statistics are already finalized by
-// finalizeStatistics by the time this runs. It does not exit the program -
-// that decision belongs to the caller, not the printer.
+// finalizeStatistics by the time this runs.
 func (p *ColorPrinter) Shutdown(s *stats.Statistics) {
 	if !p.cfg.OmitStatistics {
 		p.PrintStatistics(s)

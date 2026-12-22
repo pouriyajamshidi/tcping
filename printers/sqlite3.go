@@ -542,8 +542,7 @@ func (p *SQLitePrinter) printSQLiteError(format string, args ...any) {
 
 // Shutdown prints statistics and calls done() to close the database.
 // Statistics are already finalized by finalizeStatistics by the time this
-// runs. It does not exit the program - that decision belongs to the
-// caller, not the printer.
+// runs.
 func (p *SQLitePrinter) Shutdown(s *stats.Statistics) {
 	p.PrintStatistics(s)
 	p.done()
