@@ -609,7 +609,8 @@ abierta entre sondeos en lugar de abrirse de nuevo para cada uno. Un servidor
 caído o que da errores no detiene los sondeos: tcping informa cada envío
 fallido, guarda hasta 10.000 eventos en espera para reintentarlos cuando no
 se puede alcanzar el servidor o devuelve un 5xx o 429, y descarta los más
-antiguos (indicando cuántos) si el búfer se llena.
+antiguos (indicando cuántos) si el búfer se llena. `--max-unsent` cambia cuántos
+guarda.
 
 ### Enviar los resultados por OTLP o a InfluxDB
 
@@ -741,6 +742,7 @@ que `-c 5` y `--c 5` son la misma opción.
 | `--influxdb-token <token>`   |                | Token de la API de InfluxDB. Obligatorio con `--influxdb`. También se puede pasar en la variable de entorno `INFLUXDB_TOKEN`, para que no quede en el historial de tu shell                                                                                                                                           |
 | `--stats-interval <seconds>` | `10`           | Cada cuánto enviar las estadísticas al endpoint de OTLP o a InfluxDB. No hace nada sin `--otlp` o `--influxdb`                                                                                                                                                                                                        |
 | `--send-interval <seconds>`  | `5`            | Cada cuánto enviar los resultados al endpoint de OTLP o a InfluxDB. Todo lo acumulado desde el último envío sale junto. No hace nada sin `--otlp` o `--influxdb`                                                                                                                                                      |
+| `--max-unsent <n>`           | `10000`        | Cuántos resultados guardar mientras el servidor de destino está caído. A partir de ahí se descartan los más antiguos. Un sondeo es más o menos un resultado, o 4 y más por OTLP. Cada 10.000 ocupan unos 5 MB de memoria. No hace nada sin `--json-url`, `--otlp` o `--influxdb`                                      |
 | `--source-label <name>`      | nombre de host | Nombre de esta máquina en los eventos `JSON` y en las métricas enviadas por OTLP o a InfluxDB, para poder distinguir varias máquinas que sondean el mismo destino. Los resultados que se envían a otro sitio llevan el nombre de host si no se indica esta opción; la salida que se queda en la máquina no lleva nada |
 
 ### HTTP(S) y UDP
