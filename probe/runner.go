@@ -331,7 +331,7 @@ func (p *Runner) Run(ctx context.Context) {
 		// Read the target IP fresh on every probe (not just once at
 		// startup), so a hostname-retry-resolve that changes it - possibly
 		// even to a different address family - actually takes effect on
-		// the next probe instead of being silently ignored.
+		// the next probe.
 		probeResult, err := p.pinger.Ping(ctx, p.statistics.IP)
 		rtt := time.Since(pingTime)
 

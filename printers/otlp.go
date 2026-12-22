@@ -17,7 +17,7 @@ import (
 	"github.com/pouriyajamshidi/tcping/v3/stats"
 )
 
-// The OTLP JSON payload we POST to the endpoint. It is the same envelope every
+// The OTLP JSON payload we POST to the endpoint. It has the same shape every
 // time: one resource that says who we are, one scope, and the metrics we
 // filled in for this event. Hand-written because OTLP over HTTP accepts
 // plain JSON, so there is no need for protobuf or an SDK.
@@ -178,14 +178,14 @@ func NewOTLPPrinter(cfg Config) (*OTLPPrinter, error) {
 // labels are the attributes put on every data point, which is what makes
 // them Prometheus labels on the other end. Anything extra for a single
 // metric is passed in, and each call builds its own slice so two callers
-// can never scribble over each other's labels.
+// can never overwrite each other's labels.
 //
 // The source label says which machine the probe was sent from. It has to be
 // a data point attribute rather than a resource attribute, because Alloy's
 // Prometheus exporter puts resource attributes on a separate target_info
 // metric instead of on the series itself.
 //
-// The resolved IP is deliberately not here. It is part of what identifies a
+// The resolved IP is left out on purpose. Labels are what identify a
 // series, so a hostname that resolves to a different address mid-run would
 // start a new series and leave the old one behind. It is sent on its own as
 // tcping_target_address instead.

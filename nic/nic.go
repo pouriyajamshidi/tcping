@@ -20,8 +20,8 @@ type NetworkInterface struct {
 // connection to target, or nil if this interface has no address of
 // target's family (e.g. an IPv4-only interface asked to source an IPv6
 // connection). Callers should treat a nil result as "this interface can't
-// reach a target of this family" rather than silently falling back to an
-// unrelated interface.
+// reach a target of this family" rather than use an unrelated
+// interface without telling anyone.
 func (n NetworkInterface) LocalIPFor(target netip.Addr) net.IP {
 	if target.Is4() || target.Is4In6() {
 		return n.SourceIPv4

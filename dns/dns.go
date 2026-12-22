@@ -93,7 +93,7 @@ func localAddrForDial(network, address string, networkInterface nic.NetworkInter
 // See https://github.com/pouriyajamshidi/tcping/issues/416 for more info.
 // When networkInterface.Use is set, lookups are dialed from whichever of
 // its addresses matches the DNS server's address family. dialTimeout of 0
-// means no timeout, matching net.Dialer's own zero-value semantics.
+// means no timeout, the same as in net.Dialer.
 func createDNSResolver(dialAddress string, dialTimeout time.Duration, networkInterface nic.NetworkInterface) *net.Resolver {
 	return &net.Resolver{
 		PreferGo: true,
