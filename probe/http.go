@@ -46,13 +46,13 @@ func NewHTTPing(cfg config.Config) HTTPing {
 	}
 }
 
-// transport dials ip:port instead of letting the HTTP client resolve the
+// transport dials connectTo instead of letting the HTTP client resolve the
 // URL's hostname again, so the runner decides which address we probe and -r
-// and -resolve-every-probe keep working. Through a proxy it dials the
-// proxy's address instead, and the proxy connects to the hostname on its own.
+// and -resolve-every-probe keep working. Through a proxy, connectTo is the
+// proxy's address, and the proxy connects to the hostname on its own.
 // Keep-alives are off so every probe opens a real connection, which is what
 // we are timing.
-func (h HTTPing) transport(d net.Dialer, ip netip.Addr) *http.Transport {
+func (h HTTPing) transport(d net.Dialer, connectTo netip.AddrPort) *http.Transport {
 	return &http.Transport{
 		Proxy:             http.ProxyURL(h.proxy),
 		DisableKeepAlives: true,
@@ -61,10 +61,9 @@ func (h HTTPing) transport(d net.Dialer, ip netip.Addr) *http.Transport {
 		// HTTP/1.1 even where the server speaks HTTP/2.
 		ForceAttemptHTTP2: true,
 		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
-			if h.proxy != nil {
-				return d.DialContext(ctx, network, h.proxyAddr.String())
-			}
-			return d.DialContext(ctx, network, address(ip, h.port))
+			// Not DialTCP: it does not report ConnectStart and ConnectDone,
+			// which is where the connect time in the output comes from.
+			return d.DialContext(ctx, network, connectTo.String())
 		},
 		// No ServerName: Go takes it from the URL for the target, and from
 		// the proxy URL for an https:// proxy. Setting one here would be
@@ -82,14 +81,19 @@ func (h HTTPing) transport(d net.Dialer, ip netip.Addr) *http.Transport {
 func (h HTTPing) Ping(ctx context.Context, ip netip.Addr) (Result, error) {
 	// Through a proxy, the connection goes to the proxy, so -I has to pick a
 	// source address that can reach the proxy rather than the target.
-	connectIP := ip
+	connectTo := netip.AddrPortFrom(ip, h.port)
 	if h.proxy != nil {
-		connectIP = h.proxyAddr.Addr()
+		connectTo = h.proxyAddr
 	}
 
-	d, err := dialer(tcp, h.networkInterface, h.timeout, connectIP)
+	source, err := sourceAddr(h.networkInterface, connectTo.Addr())
 	if err != nil {
 		return Result{}, err
+	}
+
+	d := net.Dialer{Timeout: h.timeout}
+	if source.IsValid() {
+		d.LocalAddr = net.TCPAddrFromAddrPort(source)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.url, nil)
@@ -127,7 +131,7 @@ func (h HTTPing) Ping(ctx context.Context, ip netip.Addr) (Result, error) {
 
 	client := &http.Client{
 		Timeout:   h.timeout,
-		Transport: h.transport(d, ip),
+		Transport: h.transport(d, connectTo),
 		// A redirect is still an answer, and following it would dial a host
 		// we never resolved, so report the 3xx as it is.
 		CheckRedirect: func(*http.Request, []*http.Request) error {

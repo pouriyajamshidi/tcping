@@ -43,12 +43,14 @@ func NewTcping(cfg config.Config) Tcping {
 // probe succeeds when the proxy says it got through, so the time it takes
 // covers the way to the proxy and the proxy's own way to the target.
 func (t Tcping) pingThroughProxy(ctx context.Context) (Result, error) {
-	d, err := dialer(tcp, t.networkInterface, t.timeout, t.proxyAddr.Addr())
+	source, err := sourceAddr(t.networkInterface, t.proxyAddr.Addr())
 	if err != nil {
 		return Result{}, err
 	}
 
-	rawConn, err := d.DialContext(ctx, tcp, t.proxyAddr.String())
+	d := net.Dialer{Timeout: t.timeout}
+
+	rawConn, err := d.DialTCP(ctx, tcp, source, t.proxyAddr)
 	if err != nil {
 		return Result{}, err
 	}
@@ -73,7 +75,7 @@ func (t Tcping) pingThroughProxy(ctx context.Context) (Result, error) {
 		return result, socks5Connect(rawConn, t.hostname, t.port, t.proxy.User)
 	}
 
-	conn := rawConn
+	var conn net.Conn = rawConn
 	if t.proxy.Scheme == "https" {
 		conn = tls.Client(rawConn, &tls.Config{
 			ServerName:         t.proxy.Hostname(),
@@ -93,12 +95,14 @@ func (t Tcping) Ping(ctx context.Context, ip netip.Addr) (Result, error) {
 		return t.pingThroughProxy(ctx)
 	}
 
-	d, err := dialer(tcp, t.networkInterface, t.timeout, ip)
+	source, err := sourceAddr(t.networkInterface, ip)
 	if err != nil {
 		return Result{}, err
 	}
 
-	conn, err := d.DialContext(ctx, tcp, address(ip, t.port))
+	d := net.Dialer{Timeout: t.timeout}
+
+	conn, err := d.DialTCP(ctx, tcp, source, netip.AddrPortFrom(ip, t.port))
 	if err != nil {
 		return Result{}, err
 	}

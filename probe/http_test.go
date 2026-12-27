@@ -603,6 +603,24 @@ func TestHTTPing_CancelledContext(t *testing.T) {
 	}
 }
 
+func TestHTTPing_InterfaceWithMatchingFamily(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	t.Cleanup(srv.Close)
+
+	h, ip := httpingFor(t, srv, "/")
+	h.networkInterface = nic.NetworkInterface{Use: true, SourceIPv4: netip.MustParseAddr("127.0.0.1")}
+
+	result, err := h.Ping(context.Background(), ip)
+	if err != nil {
+		t.Fatalf("Ping() error = %v, want nil", err)
+	}
+
+	localIP := result.LocalAddr.(*net.TCPAddr).IP
+	if !localIP.Equal(net.ParseIP("127.0.0.1")) {
+		t.Errorf("LocalAddr IP = %v, want 127.0.0.1", localIP)
+	}
+}
+
 // TestHTTPing_InterfaceWithoutMatchingFamily mirrors the TCP probe: when
 // -I names an interface that has no address of the target's family, the
 // probe fails instead of going out of some other interface.

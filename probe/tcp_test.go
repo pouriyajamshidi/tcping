@@ -92,29 +92,6 @@ func TestNewTcping_UsesConfig(t *testing.T) {
 	}
 }
 
-// --- address -------------------------------------------------------------
-
-func TestAddress(t *testing.T) {
-	tests := []struct {
-		name string
-		ip   string
-		port uint16
-		want string
-	}{
-		{"IPv4", "192.168.1.1", 8080, "192.168.1.1:8080"},
-		{"IPv6 gets bracketed", "::1", 443, "[::1]:443"},
-		{"loopback", "127.0.0.1", 12345, "127.0.0.1:12345"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := address(netip.MustParseAddr(tt.ip), tt.port); got != tt.want {
-				t.Errorf("address() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 // --- Ping ------------------------------------------------------------------
 
 func TestPing_SucceedsAgainstAnOpenPort(t *testing.T) {
@@ -221,6 +198,33 @@ func TestPing_SucceedsWithMatchingInterfaceFamily(t *testing.T) {
 	}
 
 	result, err := tp.Ping(context.Background(), netip.MustParseAddr("127.0.0.1"))
+	if err != nil {
+		t.Fatalf("Ping() error = %v, want nil", err)
+	}
+
+	localIP := result.LocalAddr.(*net.TCPAddr).IP
+	if !localIP.Equal(net.ParseIP("127.0.0.1")) {
+		t.Errorf("LocalAddr IP = %v, want 127.0.0.1", localIP)
+	}
+}
+
+// An IPv4 target written the IPv6 way is still reached over IPv4, so it has
+// to go out from the interface's IPv4 address.
+func TestPing_IPv4MappedTargetUsesTheIPv4Source(t *testing.T) {
+	srv, port := testServerListen(t)
+	t.Cleanup(func() { _ = srv.Close() })
+
+	tp := Tcping{
+		timeout: 2 * time.Second,
+		port:    port,
+		networkInterface: nic.NetworkInterface{
+			Use:        true,
+			SourceIPv4: netip.MustParseAddr("127.0.0.1"),
+			SourceIPv6: netip.MustParseAddr("::1"),
+		},
+	}
+
+	result, err := tp.Ping(context.Background(), netip.MustParseAddr("::ffff:127.0.0.1"))
 	if err != nil {
 		t.Fatalf("Ping() error = %v, want nil", err)
 	}

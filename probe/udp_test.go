@@ -264,8 +264,8 @@ func TestUDPPing_FailsCleanlyWhenInterfaceHasNoMatchingFamily(t *testing.T) {
 	}
 }
 
-// The local address a UDP probe binds to has to be a *net.UDPAddr, otherwise
-// net.Dialer rejects the dial outright.
+// When the interface has the matching family, the probe should succeed and
+// go out from its address.
 func TestUDPPing_SucceedsWithMatchingInterfaceFamily(t *testing.T) {
 	up := UDPing{
 		timeout: 2 * time.Second,

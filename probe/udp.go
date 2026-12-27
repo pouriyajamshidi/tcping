@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net"
 	"net/netip"
 	"strconv"
 	"syscall"
@@ -50,14 +51,16 @@ func NewUDPing(cfg config.Config) *UDPing {
 // something refused us, and silence means we cannot tell whether the port
 // is open or the packet was dropped on the way.
 func (u *UDPing) Ping(ctx context.Context, ip netip.Addr) (Result, error) {
-	d, err := dialer(udp, u.networkInterface, u.timeout, ip)
+	source, err := sourceAddr(u.networkInterface, ip)
 	if err != nil {
 		return Result{}, err
 	}
 
+	d := net.Dialer{Timeout: u.timeout}
+
 	// Dialing UDP sends nothing, it only binds the socket and remembers the
 	// destination, so nothing is on the wire until the write below.
-	conn, err := d.DialContext(ctx, udp, address(ip, u.port))
+	conn, err := d.DialUDP(ctx, udp, source, netip.AddrPortFrom(ip, u.port))
 	if err != nil {
 		return Result{}, err
 	}

@@ -20,37 +20,22 @@ import (
 	"github.com/pouriyajamshidi/tcping/v3/stats"
 )
 
-// address is the "ip:port" a probe dials.
-func address(ip netip.Addr, port uint16) string {
-	return netip.AddrPortFrom(ip, port).String()
-}
-
-// dialer builds the net.Dialer for one probe on the given network ("tcp" or
-// "udp"). When a network interface is configured (-I), the connection is
-// sourced from it, matching ip's address family. If the interface has no
-// address of that family the probe fails here, so it does not dial out of
-// some other interface.
-func dialer(network string, networkInterface nic.NetworkInterface, timeout time.Duration, ip netip.Addr) (net.Dialer, error) {
-	d := net.Dialer{Timeout: timeout}
-
+// sourceAddr picks the local address one probe to ip goes out from. It is
+// zero without a network interface (-I), which lets the OS choose. With one,
+// it is the interface's address in ip's address family. If the interface has
+// no address of that family the probe fails here, so it does not dial out of
+// some other interface. The port is left 0 for the OS to pick.
+func sourceAddr(networkInterface nic.NetworkInterface, ip netip.Addr) (netip.AddrPort, error) {
 	if !networkInterface.Use {
-		return d, nil
+		return netip.AddrPort{}, nil
 	}
 
 	localIP := networkInterface.LocalIPFor(ip)
 	if !localIP.IsValid() {
-		return net.Dialer{}, fmt.Errorf("network interface has no source address to reach %s", ip)
+		return netip.AddrPort{}, fmt.Errorf("network interface has no source address to reach %s", ip)
 	}
 
-	// net.Dialer wants the local address to be of the same kind as the
-	// network it dials, otherwise the dial fails outright.
-	if network == udp {
-		d.LocalAddr = &net.UDPAddr{IP: localIP.AsSlice()}
-	} else {
-		d.LocalAddr = &net.TCPAddr{IP: localIP.AsSlice()}
-	}
-
-	return d, nil
+	return netip.AddrPortFrom(localIP, 0), nil
 }
 
 // Runner runs the probe loop: it probes on an interval, keeps the
