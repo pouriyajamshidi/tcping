@@ -2,7 +2,6 @@ package printers
 
 import (
 	"encoding/csv"
-	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -17,10 +16,9 @@ import (
 )
 
 func TestAddCSVExtension(t *testing.T) {
-	timestamp := strings.ReplaceAll(time.Now().Format(time.DateTime), ":", "-")
-	timestamp = strings.ReplaceAll(timestamp, " ", "_")
-	timestampWithExtension := "_" + timestamp + ".csv"
-	timestampWithExtensionStats := "_" + timestamp + "_stats.csv"
+	now := time.Date(2026, 1, 2, 15, 4, 5, 0, time.UTC)
+	timestampWithExtension := "_2026-01-02_15-04-05.csv"
+	timestampWithExtensionStats := "_2026-01-02_15-04-05_stats.csv"
 
 	tests := []struct {
 		name         string
@@ -40,10 +38,9 @@ func TestAddCSVExtension(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := addDateAndCSVExtension(tt.filename, tt.withStatsExt, false)
-			fmt.Println(result)
+			result := addDateAndCSVExtension(tt.filename, tt.withStatsExt, false, now)
 			if result != tt.expected {
-				t.Errorf("addCSVExtension(%q, %v) = %q; expected %q", tt.filename, tt.withStatsExt, result, tt.expected)
+				t.Errorf("addDateAndCSVExtension(%q, %v, false, now) = %q; expected %q", tt.filename, tt.withStatsExt, result, tt.expected)
 			}
 		})
 	}
@@ -66,9 +63,9 @@ func TestAddCSVExtension_NoTimestamp(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := addDateAndCSVExtension(tt.filename, tt.withStatsExt, true)
+			result := addDateAndCSVExtension(tt.filename, tt.withStatsExt, true, time.Time{})
 			if result != tt.expected {
-				t.Errorf("addCSVExtension(%q, %v, true) = %q; expected %q", tt.filename, tt.withStatsExt, result, tt.expected)
+				t.Errorf("addDateAndCSVExtension(%q, %v, true, zero) = %q; expected %q", tt.filename, tt.withStatsExt, result, tt.expected)
 			}
 		})
 	}
@@ -131,8 +128,8 @@ func TestCSVPrinter_PrintStart_WritesHeaders(t *testing.T) {
 	}
 
 	expectedProbeHeaders := []string{colTimestamp, colStatus, colHostname, colIP, colPort, colSourceAddress, colConnection, colLatency, colFailureReason, colEndedUptime, colEndedDowntime}
-	if len(probeHeaders) != len(expectedProbeHeaders) {
-		t.Errorf("Expected %d probe headers, got %d", len(expectedProbeHeaders), len(probeHeaders))
+	if !slices.Equal(probeHeaders, expectedProbeHeaders) {
+		t.Errorf("probe headers = %q, want %q", probeHeaders, expectedProbeHeaders)
 	}
 
 	// Verify Stats CSV Headers
@@ -148,9 +145,9 @@ func TestCSVPrinter_PrintStart_WritesHeaders(t *testing.T) {
 		t.Fatalf("Failed to read stats headers: %v", err)
 	}
 
-	expectedStatsHeaders := []string{"Metric", "Value"}
-	if len(statsHeaders) != len(expectedStatsHeaders) {
-		t.Errorf("Expected %d stats headers, got %d", len(expectedStatsHeaders), len(statsHeaders))
+	expectedStatsHeaders := []string{"Statistic", "Value"}
+	if !slices.Equal(statsHeaders, expectedStatsHeaders) {
+		t.Errorf("stats headers = %q, want %q", statsHeaders, expectedStatsHeaders)
 	}
 }
 
@@ -361,6 +358,45 @@ func TestCSVHTTPProbeColumns(t *testing.T) {
 
 	if got[colCertExpiry] == "" {
 		t.Errorf("column %q is empty, want the certificate expiry", colCertExpiry)
+	}
+}
+
+func TestCSVPlainHTTPProbeLeavesTLSColumnsEmpty(t *testing.T) {
+	p := csvTestPrinter(t, Config{})
+
+	probeStats := csvTestStats()
+	probeStats.Protocol = config.HTTP
+	probeStats.HTTP = stats.HTTPInfo{
+		StatusCode:      200,
+		Proto:           "HTTP/1.1",
+		ConnectDuration: 12 * time.Millisecond,
+		TimeToFirstByte: 56 * time.Millisecond,
+	}
+
+	p.PrintStart(probeStats)
+	p.PrintProbeSuccess(probeStats)
+
+	records := readCSV(t, p.probeFile.Name())
+	headers, row := records[0], records[1]
+
+	got := make(map[string]string, len(headers))
+	for i, name := range headers {
+		got[name] = row[i]
+	}
+
+	want := map[string]string{
+		colStatusCode:  "200",
+		colHTTPVersion: "HTTP/1.1",
+		colTLSVersion:  "",
+		colCertExpiry:  "",
+		colConnectTime: "12.000",
+		colTLSTime:     "",
+		colTTFB:        "56.000",
+	}
+	for name, value := range want {
+		if got[name] != value {
+			t.Errorf("column %q = %q, want %q", name, got[name], value)
+		}
 	}
 }
 
@@ -670,15 +706,20 @@ func TestCSVStatisticsReportHostnameChanges(t *testing.T) {
 	probeStats.HostnameChanges = []stats.HostnameChange{
 		{Addr: netip.MustParseAddr("1.2.3.4"), When: when},
 		{Addr: netip.MustParseAddr("5.6.7.8"), When: when, Duration: 12 * time.Millisecond},
+		{Addr: netip.MustParseAddr("9.10.11.12"), When: when, Duration: 25 * time.Millisecond},
 	}
 
 	p.PrintStart(probeStats)
 	captureStdout(t, func() { p.PrintStatistics(probeStats) })
 
 	rows := statsRows(t, p)
+	got := rows["Hostname Changes"]
 
-	if !strings.Contains(rows["Hostname Changes"], "from 1.2.3.4 to 5.6.7.8") {
-		t.Errorf("statistic %q = %q, want it to name both addresses", "Hostname Changes", rows["Hostname Changes"])
+	if !strings.Contains(got, "from 1.2.3.4 to 5.6.7.8") || !strings.Contains(got, " - from 5.6.7.8 to 9.10.11.12") {
+		t.Errorf("statistic %q = %q, want both changes joined by %q", "Hostname Changes", got, " - ")
+	}
+	if strings.HasSuffix(got, " - ") {
+		t.Errorf("statistic %q = %q, want no trailing separator", "Hostname Changes", got)
 	}
 }
 

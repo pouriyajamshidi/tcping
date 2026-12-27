@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -89,6 +88,11 @@ func httpRecord(s *stats.Statistics) []string {
 		return make([]string, len(httpColumns))
 	}
 
+	tlsTime := ""
+	if s.HTTP.TLSVersion != "" {
+		tlsTime = s.TLSDurationStr()
+	}
+
 	download, pageSize := "", ""
 	if s.HTTP.BodyRead {
 		download = s.DownloadDurationStr()
@@ -101,7 +105,7 @@ func httpRecord(s *stats.Statistics) []string {
 		s.HTTP.TLSVersion,
 		s.CertExpiryStr(),
 		s.ConnectDurationStr(),
-		s.TLSDurationStr(),
+		tlsTime,
 		s.TimeToFirstByteStr(),
 		download,
 		pageSize,
@@ -132,31 +136,22 @@ type CSVPrinter struct {
 // addDateAndCSVExtension builds the name of a CSV file from what the user
 // gave to --csv, adding the date and time unless noTimestamp is set, and the
 // "_stats" suffix for the statistics file.
-func addDateAndCSVExtension(filename string, withStatsExt, noTimestamp bool) string {
+func addDateAndCSVExtension(filename string, withStatsExt, noTimestamp bool, now time.Time) string {
 	// Only a real ".csv" ending is replaced. Anything else is part of the
 	// name, so "example.com" does not turn into "example.csv".
-	ext := filepath.Ext(filename)
-	if ext != ".csv" {
-		ext = ""
-	}
-	base := filename[:len(filename)-len(ext)]
+	base := strings.TrimSuffix(filename, ".csv")
 
-	if noTimestamp {
-		if withStatsExt {
-			return base + "_stats.csv"
-		}
-		return base + ".csv"
+	if !noTimestamp {
+		// Only the timestamp is ours to shape. A space in the path the user
+		// gave has to stay, or the file lands in a folder that does not exist.
+		base += "_" + now.Format("2006-01-02_15-04-05")
 	}
-
-	// Only the timestamp is ours to shape. A space in the path the user gave
-	// has to stay, or the file lands in a folder that does not exist.
-	timestamp := time.Now().Format("2006-01-02_15-04-05")
 
 	if withStatsExt {
-		return base + "_" + timestamp + "_stats.csv"
+		return base + "_stats.csv"
 	}
 
-	return base + "_" + timestamp + ".csv"
+	return base + ".csv"
 }
 
 // NewCSVPrinter initializes a CSVPrinter instance from the printer config.
@@ -166,15 +161,16 @@ func addDateAndCSVExtension(filename string, withStatsExt, noTimestamp bool) str
 // each time.
 func NewCSVPrinter(cfg Config) (*CSVPrinter, error) {
 	filePath, noTimestamp := cfg.OutputCSVPath, cfg.CSVNoTimestamp
+	now := time.Now()
 
-	probeFilename := addDateAndCSVExtension(filePath, false, noTimestamp)
+	probeFilename := addDateAndCSVExtension(filePath, false, noTimestamp, now)
 
 	probeFile, err := os.OpenFile(probeFilename, fileFlag, filePermission)
 	if err != nil {
 		return nil, fmt.Errorf("error creating the probe CSV file %s: %w", probeFilename, err)
 	}
 
-	statsFilename := addDateAndCSVExtension(filePath, true, noTimestamp)
+	statsFilename := addDateAndCSVExtension(filePath, true, noTimestamp, now)
 
 	statsFile, err := os.OpenFile(statsFilename, fileFlag, filePermission)
 	if err != nil {
@@ -194,11 +190,17 @@ func NewCSVPrinter(cfg Config) (*CSVPrinter, error) {
 // done flushes the buffer of writers and closes the probe and stats files.
 func (p *CSVPrinter) done() {
 	p.probeWriter.Flush()
+	if err := p.probeWriter.Error(); err != nil {
+		p.printCSVError("failed to flush %s: %v", p.probeFile.Name(), err)
+	}
 	if err := p.probeFile.Close(); err != nil {
 		p.printCSVError("failed to close %s: %v", p.probeFile.Name(), err)
 	}
 
 	p.statsWriter.Flush()
+	if err := p.statsWriter.Error(); err != nil {
+		p.printCSVError("failed to flush %s: %v", p.statsFile.Name(), err)
+	}
 	if err := p.statsFile.Close(); err != nil {
 		p.printCSVError("failed to close %s: %v", p.statsFile.Name(), err)
 	}
@@ -272,63 +274,25 @@ func (p *CSVPrinter) PrintNameResolutionDuration(s *stats.Statistics) {
 	fmt.Printf("Resolved in %s ms\n", s.NameResolutionDurationStr())
 }
 
-// PrintProbeSuccess logs a successful probe to the CSV file.
-func (p *CSVPrinter) PrintProbeSuccess(s *stats.Statistics) {
+func (p *CSVPrinter) writeProbe(s *stats.Statistics, succeeded bool) {
+	status := "false"
+	connections := strconv.Itoa(int(s.OngoingUnsuccessfulProbes))
+	latency := ""
+	failureReason := s.FailureReason
+	if succeeded {
+		status = "true"
+		connections = strconv.Itoa(int(s.OngoingSuccessfulProbes))
+		latency = s.RTTStr()
+		failureReason = ""
+	}
+
 	var record []string
 
 	if p.cfg.WithTimestamp {
 		record = append(record, s.CurrentTimestamp())
 	}
 
-	record = append(
-		record,
-		"true",
-		s.Hostname,
-		s.IPStr(),
-		s.PortStr(),
-	)
-
-	if p.cfg.WithSourceAddress {
-		record = append(record, s.SourceAddr())
-	}
-
-	record = append(record, strconv.Itoa(int(s.OngoingSuccessfulProbes)), s.RTTStr(), "")
-	record = append(record, endedPeriods(s)...)
-
-	if p.cfg.ResolveEveryProbe {
-		record = append(record, resolvedIn(s))
-	}
-
-	if s.IsHTTP() {
-		record = append(record, httpRecord(s)...)
-	}
-
-	if s.IsUDP() {
-		record = append(record, s.ProbeNumberStr(), s.UDPResultStr())
-	}
-
-	if err := p.probeWriter.Write(record); err != nil {
-		p.printCSVError("failed to write success record: %v", err)
-	}
-
-	p.probeWriter.Flush()
-}
-
-// PrintProbeFailure logs a failed probe attempt to the CSV file.
-func (p *CSVPrinter) PrintProbeFailure(s *stats.Statistics) {
-	var record []string
-
-	if p.cfg.WithTimestamp {
-		record = append(record, s.CurrentTimestamp())
-	}
-
-	record = append(
-		record,
-		"false",
-		s.Hostname,
-		s.IPStr(),
-		s.PortStr(),
-	)
+	record = append(record, status, s.Hostname, s.IPStr(), s.PortStr())
 
 	// Always write the column when the header has one, even if the address
 	// is empty, otherwise the row is short and every later column shifts.
@@ -336,7 +300,7 @@ func (p *CSVPrinter) PrintProbeFailure(s *stats.Statistics) {
 		record = append(record, s.SourceAddr())
 	}
 
-	record = append(record, strconv.Itoa(int(s.OngoingUnsuccessfulProbes)), "", s.FailureReason)
+	record = append(record, connections, latency, failureReason)
 	record = append(record, endedPeriods(s)...)
 
 	if p.cfg.ResolveEveryProbe {
@@ -352,14 +316,77 @@ func (p *CSVPrinter) PrintProbeFailure(s *stats.Statistics) {
 	}
 
 	if err := p.probeWriter.Write(record); err != nil {
-		p.printCSVError("failed to write failure record: %v", err)
+		p.printCSVError("failed to write probe record: %v", err)
+		return
 	}
 
 	p.probeWriter.Flush()
+	if err := p.probeWriter.Error(); err != nil {
+		p.printCSVError("failed to flush probe record: %v", err)
+	}
+}
+
+// PrintProbeSuccess logs a successful probe to the CSV file.
+func (p *CSVPrinter) PrintProbeSuccess(s *stats.Statistics) {
+	p.writeProbe(s, true)
+}
+
+// PrintProbeFailure logs a failed probe attempt to the CSV file.
+func (p *CSVPrinter) PrintProbeFailure(s *stats.Statistics) {
+	p.writeProbe(s, false)
 }
 
 // PrintStatistics logs TCPing statistics to a CSV file.
 func (p *CSVPrinter) PrintStatistics(s *stats.Statistics) {
+	longestUptimeStart, longestUptimeEnd := "", ""
+	if s.LongestUptime.Duration != 0 {
+		longestUptimeStart = s.LongestUptimeStartTime()
+		longestUptimeEnd = s.LongestUptimeEndTime()
+	}
+
+	longestDowntimeStart, longestDowntimeEnd := "", ""
+	if s.LongestDowntime.Duration != 0 {
+		longestDowntimeStart = s.LongestDowntimeStartTime()
+		longestDowntimeEnd = s.LongestDowntimeEndTime()
+	}
+
+	changes := "0"
+	if len(s.HostnameChanges) > 1 {
+		parts := make([]string, len(s.HostnameChanges)-1)
+		for i := range parts {
+			parts[i] = fmt.Sprintf("from %s to %s at %s took %s ms",
+				s.HostnameChanges[i].Addr.String(),
+				s.HostnameChanges[i+1].Addr.String(),
+				s.HostnameChanges[i+1].WhenFormatted(),
+				s.HostnameChanges[i+1].DurationStr(),
+			)
+		}
+		changes = strings.Join(parts, " - ")
+	}
+
+	lastSuccessful := ""
+	if !s.LastSuccessfulProbe.IsZero() {
+		lastSuccessful = s.LastSuccessfulProbeFormatted()
+	}
+
+	lastUnsuccessful := ""
+	if !s.LastUnsuccessfulProbe.IsZero() {
+		lastUnsuccessful = s.LastUnsuccessfulProbeFormatted()
+	}
+
+	latencyMin, latencyAvg, latencyMax, latencyStdDev := "", "", "", ""
+	if s.TotalSuccessfulProbes > 0 {
+		latencyMin = fmt.Sprintf("%.3f", s.RTTResults.Min)
+		latencyAvg = fmt.Sprintf("%.3f", s.RTTResults.Average)
+		latencyMax = fmt.Sprintf("%.3f", s.RTTResults.Max)
+		latencyStdDev = fmt.Sprintf("%.3f", s.RTTResults.StdDev)
+	}
+
+	endTime := ""
+	if !s.EndTime.IsZero() {
+		endTime = s.EndTimeFormatted()
+	}
+
 	statistics := [][]string{
 		{"IP Address", s.IPStr()},
 	}
@@ -379,35 +406,13 @@ func (p *CSVPrinter) PrintStatistics(s *stats.Statistics) {
 		[]string{"Total Unsuccessful Packets", strconv.Itoa(int(s.TotalUnsuccessfulProbes))},
 		[]string{"Outages", strconv.Itoa(int(s.TotalOutages))},
 		[]string{"Total Packet Loss Percentage", fmt.Sprintf("%.2f", s.PacketLoss())},
+		[]string{"Longest Uptime", s.LongestUptimeDuration()},
+		[]string{"Longest Consecutive Uptime Start", longestUptimeStart},
+		[]string{"Longest Consecutive Uptime End", longestUptimeEnd},
+		[]string{"Longest Downtime", s.LongestDowntimeDuration()},
+		[]string{"Longest Consecutive Downtime Start", longestDowntimeStart},
+		[]string{"Longest Consecutive Downtime End", longestDowntimeEnd},
 	)
-
-	if s.LongestUptime.Duration != 0 {
-		statistics = append(statistics,
-			[]string{"Longest Uptime", s.LongestUptimeDuration()},
-			[]string{"Longest Consecutive Uptime Start", s.LongestUptimeStartTime()},
-			[]string{"Longest Consecutive Uptime End", s.LongestUptimeEndTime()},
-		)
-	} else {
-		statistics = append(statistics,
-			[]string{"Longest Uptime", s.LongestUptimeDuration()},
-			[]string{"Longest Consecutive Uptime Start", ""},
-			[]string{"Longest Consecutive Uptime End", ""},
-		)
-	}
-
-	if s.LongestDowntime.Duration != 0 {
-		statistics = append(statistics,
-			[]string{"Longest Downtime", s.LongestDowntimeDuration()},
-			[]string{"Longest Consecutive Downtime Start", s.LongestDowntimeStartTime()},
-			[]string{"Longest Consecutive Downtime End", s.LongestDowntimeEndTime()},
-		)
-	} else {
-		statistics = append(statistics,
-			[]string{"Longest Downtime", s.LongestDowntimeDuration()},
-			[]string{"Longest Consecutive Downtime Start", ""},
-			[]string{"Longest Consecutive Downtime End", ""},
-		)
-	}
 
 	if s.RetriedHostnameLookups > 0 {
 		statistics = append(statistics, []string{"Hostname Resolve Retries", strconv.Itoa(int(s.RetriedHostnameLookups))})
@@ -417,57 +422,17 @@ func (p *CSVPrinter) PrintStatistics(s *stats.Statistics) {
 		statistics = append(statistics, []string{"Hostname Resolve Failures", strconv.Itoa(int(s.FailedHostnameLookups))})
 	}
 
-	if len(s.HostnameChanges) > 1 {
-		var hostnameChanges strings.Builder
-
-		for i := 0; i < len(s.HostnameChanges)-1; i++ {
-			fmt.Fprintf(&hostnameChanges, "from %s to %s at %s took %s ms - ",
-				s.HostnameChanges[i].Addr.String(),
-				s.HostnameChanges[i+1].Addr.String(),
-				s.HostnameChanges[i+1].WhenFormatted(),
-				s.HostnameChanges[i+1].DurationStr(),
-			)
-		}
-		statistics = append(statistics, []string{"Hostname Changes", hostnameChanges.String()})
-	} else {
-		statistics = append(statistics, []string{"Hostname Changes", "0"})
-	}
-
-	if s.LastSuccessfulProbe.IsZero() {
-		statistics = append(statistics, []string{"Last Successful Probe", ""})
-	} else {
-		statistics = append(statistics, []string{"Last Successful Probe", s.LastSuccessfulProbeFormatted()})
-	}
-
-	if s.LastUnsuccessfulProbe.IsZero() {
-		statistics = append(statistics, []string{"Last Unsuccessful Probe", ""})
-	} else {
-		statistics = append(statistics, []string{"Last Unsuccessful Probe", s.LastUnsuccessfulProbeFormatted()})
-	}
-
-	if s.TotalSuccessfulProbes > 0 {
-		statistics = append(statistics,
-			[]string{"Latency Min", fmt.Sprintf("%.3f", s.RTTResults.Min)},
-			[]string{"Latency Avg", fmt.Sprintf("%.3f", s.RTTResults.Average)},
-			[]string{"Latency Max", fmt.Sprintf("%.3f", s.RTTResults.Max)},
-			[]string{"Latency StdDev", fmt.Sprintf("%.3f", s.RTTResults.StdDev)},
-		)
-	} else {
-		statistics = append(statistics,
-			[]string{"Latency Min", ""},
-			[]string{"Latency Avg", ""},
-			[]string{"Latency Max", ""},
-			[]string{"Latency StdDev", ""},
-		)
-	}
-
-	statistics = append(statistics, []string{"Start Timestamp", s.StartTimeFormatted()})
-
-	if !s.EndTime.IsZero() {
-		statistics = append(statistics, []string{"End Timestamp", s.EndTimeFormatted()})
-	} else {
-		statistics = append(statistics, []string{"End Timestamp", ""})
-	}
+	statistics = append(statistics,
+		[]string{"Hostname Changes", changes},
+		[]string{"Last Successful Probe", lastSuccessful},
+		[]string{"Last Unsuccessful Probe", lastUnsuccessful},
+		[]string{"Latency Min", latencyMin},
+		[]string{"Latency Avg", latencyAvg},
+		[]string{"Latency Max", latencyMax},
+		[]string{"Latency StdDev", latencyStdDev},
+		[]string{"Start Timestamp", s.StartTimeFormatted()},
+		[]string{"End Timestamp", endTime},
+	)
 
 	// Pressing Enter mid-run asks for the statistics too, so the file is
 	// started over every time and only ever holds the newest block.
@@ -492,6 +457,10 @@ func (p *CSVPrinter) PrintStatistics(s *stats.Statistics) {
 	}
 
 	p.statsWriter.Flush()
+	if err := p.statsWriter.Error(); err != nil {
+		p.printCSVError("failed to flush %s: %v", p.statsFile.Name(), err)
+		return
+	}
 
 	fmt.Printf("\nStatistics have been saved to: %s\n", p.statsFile.Name())
 }
