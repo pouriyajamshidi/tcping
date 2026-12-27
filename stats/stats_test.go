@@ -210,7 +210,7 @@ func TestDurationToString_UnitPerPart(t *testing.T) {
 
 // TestDurationToString_SubSecond guards against reporting a gap that really
 // happened as "0 seconds", which is what a Ctrl+C in the middle of a probe
-// used to produce on the "longest consecutive downtime" line.
+// used to produce on the "longest outage" line.
 func TestDurationToString_SubSecond(t *testing.T) {
 	tests := []struct {
 		d    time.Duration

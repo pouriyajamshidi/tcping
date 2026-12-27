@@ -274,40 +274,67 @@ func TestPlainProbeHTTPStatus(t *testing.T) {
 }
 
 func TestPlainPrintStatistics(t *testing.T) {
-	s := plainTestStats()
-	s.TotalSuccessfulProbes = 3
-	s.TotalUnsuccessfulProbes = 1
-	s.LastSuccessfulProbe = time.Now()
-	s.LastUnsuccessfulProbe = time.Now()
-	s.TotalUptime = 3 * time.Second
-	s.TotalDowntime = time.Second
-	s.TotalOutages = 1
-	s.LongestUptime = stats.LongestTime{Start: time.Now(), End: time.Now(), Duration: 3 * time.Second}
-	s.LongestDowntime = stats.LongestTime{Start: time.Now(), End: time.Now(), Duration: time.Second}
-	s.RetriedHostnameLookups = 2
-	s.FailedHostnameLookups = 3
-	s.RTTResults = stats.RTTResult{Min: 1, Average: 2, Max: 3, StdDev: 0.5}
-	s.EndTime = s.StartTime.Add(4 * time.Second)
-
 	out := captureStdout(t, func() {
-		NewPlainPrinter(Config{}).PrintStatistics(s)
+		NewPlainPrinter(Config{}).PrintStatistics(fullSummaryStats())
 	})
 
-	wantLines(t, out,
-		"--- example.com (93.184.216.34) TCPing statistics ---\n",
-		"4 TCP probes transmitted on port 443 | 3 received, 25.00% packet loss\n",
-		"successful probes:   3\n",
-		"unsuccessful probes: 1\noutages:             1\n",
-		"total uptime:   3 seconds\n",
-		"total downtime: 1 second\n",
-		"longest consecutive uptime:   3 seconds from ",
-		"longest consecutive downtime: 1 second from ",
-		"retried to resolve hostname: 2 times\nfailed to resolve hostname: 3 times\n",
-		"rtt min/avg/max/stddev: 1.000/2.000/3.000/0.500 ms\n",
-		"TCPing started at: ",
-		"TCPing ended at:   ",
-		"duration (HH:MM:SS): 00:00:04\n",
-	)
+	want := `
+--- example.com (93.184.216.36) TCPing statistics ---
+4 TCP probes sent to port 443, 25.00% failed
+
+succeeded:       3
+failed:          1 in 1 outage
+last success:    2026-12-25 16:00:04
+last failure:    2026-12-25 16:00:03
+uptime:          3 seconds
+downtime:        1 second
+longest uptime:  2 seconds from 2026-12-25 16:00:00 to 2026-12-25 16:00:02
+longest outage:  1 second from 2026-12-25 16:00:02 to 2026-12-25 16:00:03
+hostname:        retried 2 times, 3 lookups failed
+IP changes:      2
+  started with   93.184.216.34
+  changed to     93.184.216.35 at 2026-12-25 16:00:02, lookup took 9.000 ms
+  changed to     93.184.216.36 at 2026-12-25 16:00:03, lookup took 14.210 ms
+rtt:             1.000 min / 2.000 avg / 3.000 max / 0.500 stddev ms
+started:         2026-12-25 16:00:00
+ended:           2026-12-25 16:00:04
+duration:        00:00:04
+
+`
+
+	if out != want {
+		t.Errorf("summary =\n%s\nwant =\n%s", out, want)
+	}
+}
+
+// fullSummaryStats is a run that fills in every line of the summary.
+func fullSummaryStats() *stats.Statistics {
+	start := time.Date(2026, 12, 25, 16, 0, 0, 0, time.Local)
+	at := func(seconds int) time.Time { return start.Add(time.Duration(seconds) * time.Second) }
+
+	s := plainTestStats()
+	s.IP = netip.MustParseAddr("93.184.216.36")
+	s.TotalSuccessfulProbes = 3
+	s.TotalUnsuccessfulProbes = 1
+	s.TotalOutages = 1
+	s.LastSuccessfulProbe = at(4)
+	s.LastUnsuccessfulProbe = at(3)
+	s.TotalUptime = 3 * time.Second
+	s.TotalDowntime = time.Second
+	s.LongestUptime = stats.LongestTime{Start: at(0), End: at(2), Duration: 2 * time.Second}
+	s.LongestDowntime = stats.LongestTime{Start: at(2), End: at(3), Duration: time.Second}
+	s.RetriedHostnameLookups = 2
+	s.FailedHostnameLookups = 3
+	s.HostnameChanges = []stats.HostnameChange{
+		{Addr: netip.MustParseAddr("93.184.216.34"), When: at(0), Duration: 12 * time.Millisecond},
+		{Addr: netip.MustParseAddr("93.184.216.35"), When: at(2), Duration: 9 * time.Millisecond},
+		{Addr: netip.MustParseAddr("93.184.216.36"), When: at(3), Duration: 14210 * time.Microsecond},
+	}
+	s.RTTResults = stats.RTTResult{Min: 1, Average: 2, Max: 3, StdDev: 0.5}
+	s.StartTime = at(0)
+	s.EndTime = at(4)
+
+	return s
 }
 
 // A run longer than a day keeps counting the hours instead of starting
@@ -321,7 +348,7 @@ func TestPlainStatisticsDurationPastADay(t *testing.T) {
 		NewPlainPrinter(Config{}).PrintStatistics(s)
 	})
 
-	wantLines(t, out, "duration (HH:MM:SS): 25:00:00\n")
+	wantLines(t, out, "duration:        25:00:00\n")
 }
 
 // A run that never succeeded, against an IP, has nothing to say about
@@ -339,15 +366,16 @@ func TestPlainStatisticsLeavesOutWhatDidNotHappen(t *testing.T) {
 
 	wantLines(t, out,
 		"--- 93.184.216.34 TCPing statistics ---\n",
-		"last successful probe:   Never succeeded\n",
+		"last success:    never\n",
 	)
 
 	wantNoLines(t, out,
-		"rtt min/avg/max/stddev",
-		"retried to resolve hostname",
-		"failed to resolve hostname",
-		"longest consecutive",
-		"TCPing ended at",
+		"rtt:",
+		"hostname:",
+		"IP changes:",
+		"longest uptime:",
+		"longest outage:",
+		"ended:",
 	)
 }
 
@@ -360,7 +388,7 @@ func TestPlainStatisticsSingleResolveRetry(t *testing.T) {
 		NewPlainPrinter(Config{}).PrintStatistics(s)
 	})
 
-	wantLines(t, out, "retried to resolve hostname: 1 time\n")
+	wantLines(t, out, "hostname:        retried 1 time\n")
 }
 
 // No lookup failed, so the summary does not mention failed lookups at all.
@@ -369,11 +397,10 @@ func TestPlainStatisticsNoFailedLookups(t *testing.T) {
 		NewPlainPrinter(Config{}).PrintStatistics(plainTestStats())
 	})
 
-	wantLines(t, out, "retried to resolve hostname: 0 times\n")
-	wantNoLines(t, out, "failed to resolve hostname")
+	wantLines(t, out, "hostname:        retried 0 times\n")
 }
 
-// Only one lookup failed, so the line has to read "1 time".
+// Only one lookup failed, so the line has to read "1 lookup".
 func TestPlainStatisticsSingleFailedLookup(t *testing.T) {
 	s := plainTestStats()
 	s.FailedHostnameLookups = 1
@@ -382,25 +409,22 @@ func TestPlainStatisticsSingleFailedLookup(t *testing.T) {
 		NewPlainPrinter(Config{}).PrintStatistics(s)
 	})
 
-	wantLines(t, out, "failed to resolve hostname: 1 time\n")
+	wantLines(t, out, "hostname:        retried 0 times, 1 lookup failed\n")
 }
 
-func TestPlainStatisticsHostnameChanges(t *testing.T) {
+// The address the run started with is not a change, so a run that kept it has
+// no changes to list.
+func TestPlainStatisticsNoIPChanges(t *testing.T) {
 	s := plainTestStats()
 	s.HostnameChanges = []stats.HostnameChange{
 		{Addr: netip.MustParseAddr("93.184.216.34"), When: time.Now(), Duration: 12 * time.Millisecond},
-		{Addr: netip.MustParseAddr("93.184.216.35"), When: time.Now(), Duration: 9 * time.Millisecond},
 	}
 
 	out := captureStdout(t, func() {
 		NewPlainPrinter(Config{}).PrintStatistics(s)
 	})
 
-	wantLines(t, out,
-		"IP address changes:\n",
-		"  from 93.184.216.34 to 93.184.216.35 at ",
-		"took 9.000 ms\n",
-	)
+	wantNoLines(t, out, "IP changes:", "started with")
 }
 
 func TestPlainSimpleMessages(t *testing.T) {

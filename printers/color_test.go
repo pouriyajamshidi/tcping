@@ -209,8 +209,8 @@ func TestColorProbesThatNeverHappenedKeepTheirMeaning(t *testing.T) {
 
 	wantLines(t,
 		out,
-		redCode+"Never succeeded\n"+resetCode,
-		greenCode+"Never failed\n"+resetCode,
+		"last success:    "+resetCode+redCode+"never\n"+resetCode,
+		"last failure:    "+resetCode+greenCode+"never\n"+resetCode,
 	)
 }
 
@@ -222,7 +222,22 @@ func TestColorFailedLookupsAreRed(t *testing.T) {
 		NewColorPrinter(Config{}).PrintStatistics(s)
 	})
 
-	wantLines(t, out, "failed to resolve hostname: "+resetCode+redCode+"3 times\n"+resetCode)
+	wantLines(t, out, redCode+"3 lookups failed"+resetCode)
+}
+
+// The runs in run_test.go do not fill in every line of the summary, so the
+// words of a full one are compared here.
+func TestColorFullSummarySaysTheSameAsPlain(t *testing.T) {
+	plain := captureStdout(t, func() {
+		NewPlainPrinter(Config{}).PrintStatistics(fullSummaryStats())
+	})
+	color := captureStdout(t, func() {
+		NewColorPrinter(Config{}).PrintStatistics(fullSummaryStats())
+	})
+
+	if plain != color {
+		t.Errorf("the plain and colored summary differ.\nplain =\n%s\ncolor =\n%s", plain, color)
+	}
 }
 
 func TestColorErrorAndRetryColors(t *testing.T) {

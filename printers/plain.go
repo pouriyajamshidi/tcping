@@ -114,46 +114,51 @@ func (p *PlainPrinter) PrintStatistics(s *stats.Statistics) {
 	}
 	msg.WriteString("TCPing statistics ---\n")
 
-	fmt.Fprintf(&msg,
-		"%d %s probes transmitted on port %d | %d received, ",
+	fmt.Fprintf(&msg, "%d %s probes sent to port %d, %.2f%% failed\n\n",
 		s.TotalProbes(),
 		s.ProtocolStr(),
 		s.Port,
-		s.TotalSuccessfulProbes,
+		s.PacketLoss(),
 	)
 
-	fmt.Fprintf(&msg, "%.2f%% packet loss\n", s.PacketLoss())
+	fmt.Fprintf(&msg, "succeeded:       %d\n", s.TotalSuccessfulProbes)
 
-	fmt.Fprintf(&msg, "successful probes:   %d\n", s.TotalSuccessfulProbes)
-	fmt.Fprintf(&msg, "unsuccessful probes: %d\n", s.TotalUnsuccessfulProbes)
-	fmt.Fprintf(&msg, "outages:             %d\n", s.TotalOutages)
+	fmt.Fprintf(&msg, "failed:          %d", s.TotalUnsuccessfulProbes)
+	if s.TotalOutages > 0 {
+		outageNoun := "outage"
+		if s.TotalOutages != 1 {
+			outageNoun = "outages"
+		}
 
-	msg.WriteString("last successful probe:   ")
+		fmt.Fprintf(&msg, " in %d %s", s.TotalOutages, outageNoun)
+	}
+	msg.WriteString("\n")
+
+	msg.WriteString("last success:    ")
 	if s.LastSuccessfulProbe.IsZero() {
-		msg.WriteString("Never succeeded\n")
+		msg.WriteString("never\n")
 	} else {
 		fmt.Fprintf(&msg, "%s\n", s.LastSuccessfulProbeFormatted())
 	}
 
-	msg.WriteString("last unsuccessful probe: ")
+	msg.WriteString("last failure:    ")
 	if s.LastUnsuccessfulProbe.IsZero() {
-		msg.WriteString("Never failed\n")
+		msg.WriteString("never\n")
 	} else {
 		fmt.Fprintf(&msg, "%s\n", s.LastUnsuccessfulProbeFormatted())
 	}
 
-	fmt.Fprintf(&msg, "total uptime:   %s\n", s.TotalUptimeDuration())
-	fmt.Fprintf(&msg, "total downtime: %s\n", s.TotalDowntimeDuration())
+	fmt.Fprintf(&msg, "uptime:          %s\n", s.TotalUptimeDuration())
+	fmt.Fprintf(&msg, "downtime:        %s\n", s.TotalDowntimeDuration())
 
 	if s.LongestUptime.Duration != 0 {
-		msg.WriteString("longest consecutive uptime:   ")
-		fmt.Fprintf(&msg, "%s ", s.LongestUptimeDuration())
+		fmt.Fprintf(&msg, "longest uptime:  %s ", s.LongestUptimeDuration())
 		fmt.Fprintf(&msg, "from %s ", s.LongestUptimeStartTime())
 		fmt.Fprintf(&msg, "to %s\n", s.LongestUptimeEndTime())
 	}
 
 	if s.LongestDowntime.Duration != 0 {
-		fmt.Fprintf(&msg, "longest consecutive downtime: %s ", s.LongestDowntimeDuration())
+		fmt.Fprintf(&msg, "longest outage:  %s ", s.LongestDowntimeDuration())
 		fmt.Fprintf(&msg, "from %s ", s.LongestDowntimeStartTime())
 		fmt.Fprintf(&msg, "to %s\n", s.LongestDowntimeEndTime())
 	}
@@ -164,37 +169,32 @@ func (p *PlainPrinter) PrintStatistics(s *stats.Statistics) {
 			timeNoun = "times"
 		}
 
-		fmt.Fprintf(&msg, "retried to resolve hostname: %d %s\n",
-			s.RetriedHostnameLookups,
-			timeNoun,
-		)
+		fmt.Fprintf(&msg, "hostname:        retried %d %s", s.RetriedHostnameLookups, timeNoun)
 
 		if s.FailedHostnameLookups > 0 {
-			timeNoun = "time"
+			lookupNoun := "lookup"
 			if s.FailedHostnameLookups != 1 {
-				timeNoun = "times"
+				lookupNoun = "lookups"
 			}
 
-			fmt.Fprintf(&msg, "failed to resolve hostname: %d %s\n",
-				s.FailedHostnameLookups,
-				timeNoun,
-			)
+			fmt.Fprintf(&msg, ", %d %s failed", s.FailedHostnameLookups, lookupNoun)
 		}
+		msg.WriteString("\n")
 
 		if len(s.HostnameChanges) > 1 {
-			msg.WriteString("IP address changes:\n")
-			for i := 0; i < len(s.HostnameChanges)-1; i++ {
-				fmt.Fprintf(&msg, "  from %s ", s.HostnameChanges[i].Addr.String())
-				fmt.Fprintf(&msg, "to %s ", s.HostnameChanges[i+1].Addr.String())
-				fmt.Fprintf(&msg, "at %s ", s.HostnameChanges[i+1].WhenFormatted())
-				fmt.Fprintf(&msg, "took %s ms\n", s.HostnameChanges[i+1].DurationStr())
+			fmt.Fprintf(&msg, "IP changes:      %d\n", len(s.HostnameChanges)-1)
+			fmt.Fprintf(&msg, "  started with   %s\n", s.HostnameChanges[0].Addr.String())
+
+			for _, change := range s.HostnameChanges[1:] {
+				fmt.Fprintf(&msg, "  changed to     %s ", change.Addr.String())
+				fmt.Fprintf(&msg, "at %s, ", change.WhenFormatted())
+				fmt.Fprintf(&msg, "lookup took %s ms\n", change.DurationStr())
 			}
 		}
 	}
 
 	if s.TotalSuccessfulProbes > 0 {
-		msg.WriteString("rtt min/avg/max/stddev: ")
-		fmt.Fprintf(&msg, "%.3f/%.3f/%.3f/%.3f ms\n",
+		fmt.Fprintf(&msg, "rtt:             %.3f min / %.3f avg / %.3f max / %.3f stddev ms\n",
 			s.RTTResults.Min,
 			s.RTTResults.Average,
 			s.RTTResults.Max,
@@ -202,15 +202,14 @@ func (p *PlainPrinter) PrintStatistics(s *stats.Statistics) {
 		)
 	}
 
-	fmt.Fprintf(&msg, "%s", strings.Repeat("-", 40)+"\n")
-	fmt.Fprintf(&msg, "TCPing started at: %s\n", s.StartTimeFormatted())
+	fmt.Fprintf(&msg, "started:         %s\n", s.StartTimeFormatted())
 
 	// If the program was not terminated, no need to show the end time
 	if !s.EndTime.IsZero() {
-		fmt.Fprintf(&msg, "TCPing ended at:   %s\n", s.EndTimeFormatted())
+		fmt.Fprintf(&msg, "ended:           %s\n", s.EndTimeFormatted())
 	}
 
-	fmt.Fprintf(&msg, "duration (HH:MM:SS): %s\n\n", s.RuntimeDuration())
+	fmt.Fprintf(&msg, "duration:        %s\n\n", s.RuntimeDuration())
 
 	fmt.Print(msg.String())
 }

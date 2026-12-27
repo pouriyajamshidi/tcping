@@ -129,7 +129,7 @@ func (r scriptedRun) run(t *testing.T) string {
 
 var (
 	timestampPattern = regexp.MustCompile(`\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}`)
-	rttPattern       = regexp.MustCompile(`[\d.]+/[\d.]+/[\d.]+/[\d.]+ ms`)
+	rttPattern       = regexp.MustCompile(`[\d.]+ min / [\d.]+ avg / [\d.]+ max / [\d.]+ stddev ms`)
 	// Every shape durationToString can produce, plus the millisecond form
 	// the probe lines use.
 	durationPattern = regexp.MustCompile(`\d+ (hours?|minutes?)( \d+ (minutes?|seconds?))*|[\d.]+ (seconds?|ms)`)
@@ -187,7 +187,7 @@ func TestRunTranscript_OutageCount(t *testing.T) {
 	}.run(t)
 
 	wantLines(t, out,
-		"outages:             2\n",
+		"failed:          3 in 2 outages\n",
 	)
 }
 
@@ -209,14 +209,15 @@ func TestRunTranscript_ColorSaysTheSameAsPlain(t *testing.T) {
 func TestRunTranscript_SummaryOfARunThatNeverFailed(t *testing.T) {
 	out := scriptedRun{printer: NewPlainPrinter(Config{}), outcomes: []bool{true, true, true, true}}.run(t)
 
-	if strings.Contains(out, "total uptime:   0 seconds") {
+	if strings.Contains(out, "\nuptime:          0 seconds") {
 		t.Errorf("summary reports no uptime after four successful probes:\n%s", out)
 	}
 
 	wantLines(t, out,
-		"4 TCP probes transmitted on port 443 | 4 received, 0.00% packet loss\n",
-		"total downtime: 0 seconds\n",
-		"longest consecutive uptime:   ",
+		"4 TCP probes sent to port 443, 0.00% failed\n",
+		"\nfailed:          0\n",
+		"\ndowntime:        0 seconds\n",
+		"\nlongest uptime:  ",
 	)
 }
 
@@ -231,33 +232,33 @@ func TestRunTranscript_MidRunSummary(t *testing.T) {
 		enterAfter: 3,
 	}.run(t)
 
-	// Everything up to the first "TCPing started at" is the mid-run summary
+	// Everything up to the first "started:" is the mid-run summary
 	// and the probe lines before it. The final summary follows.
-	midRun, final, found := strings.Cut(out, "TCPing started at")
+	midRun, final, found := strings.Cut(out, "\nstarted:")
 	if !found {
 		t.Fatalf("no summary in the output:\n%s", out)
 	}
 
-	if strings.Contains(midRun, "total uptime:   0 seconds") {
+	if strings.Contains(midRun, "\nuptime:          0 seconds") {
 		t.Errorf("mid-run summary reports no uptime after three successful probes:\n%s", midRun)
 	}
 
-	if !strings.Contains(midRun, "longest consecutive uptime:   ") {
+	if !strings.Contains(midRun, "\nlongest uptime:  ") {
 		t.Errorf("mid-run summary leaves out the uptime it is in the middle of:\n%s", midRun)
 	}
 
 	// The run has not ended, so it has no end time to report.
-	if strings.Contains(midRun, "TCPing ended at") {
+	if strings.Contains(midRun, "\nended:") {
 		t.Errorf("mid-run summary claims the run has ended:\n%s", midRun)
 	}
 
-	if !strings.Contains(final, "TCPing ended at:   ") {
+	if !strings.Contains(final, "\nended:           ") {
 		t.Errorf("final summary leaves out the end time:\n%s", final)
 	}
 
 	// A run of six 20 ms probes takes well under ten seconds. The duration
 	// used to come out of a zero end time, which always printed 00:12:43.
-	duration := regexp.MustCompile(`duration \(HH:MM:SS\): (\S+)`)
+	duration := regexp.MustCompile(`\nduration: +(\S+)`)
 	fewSeconds := regexp.MustCompile(`^00:00:0\d$`)
 
 	for _, match := range duration.FindAllStringSubmatch(out, -1) {
@@ -312,7 +313,7 @@ func TestRunTranscript_ThroughAProxy(t *testing.T) {
 	}
 
 	wantLines(t, plain, "\n--- example.com TCPing statistics ---\n")
-	wantNoLines(t, plain, "()", "resolve", "IP address changes")
+	wantNoLines(t, plain, "()", "resolve", "\nhostname:", "IP changes:")
 
 	color := scriptedRun{
 		printer:  NewColorPrinter(Config{}),

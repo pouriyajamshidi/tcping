@@ -114,12 +114,10 @@ func (p *ColorPrinter) PrintStatistics(s *stats.Statistics) {
 	}
 	fprintYellow(&msg, "TCPing statistics ---\n")
 
-	fprintYellow(&msg,
-		"%d %s probes transmitted on port %d | %d received, ",
+	fprintYellow(&msg, "%d %s probes sent to port %d, ",
 		s.TotalProbes(),
 		s.ProtocolStr(),
 		s.Port,
-		s.TotalSuccessfulProbes,
 	)
 
 	packetLoss := s.PacketLoss()
@@ -133,38 +131,46 @@ func (p *ColorPrinter) PrintStatistics(s *stats.Statistics) {
 		fprintRed(&msg, "%.2f%%", packetLoss)
 	}
 
-	fprintYellow(&msg, " packet loss\n")
+	fprintYellow(&msg, " failed\n\n")
 
-	fprintYellow(&msg, "successful probes:   ")
+	fprintYellow(&msg, "succeeded:       ")
 	fprintGreen(&msg, "%d\n", s.TotalSuccessfulProbes)
 
-	fprintYellow(&msg, "unsuccessful probes: ")
-	fprintRed(&msg, "%d\n", s.TotalUnsuccessfulProbes)
+	fprintYellow(&msg, "failed:          ")
+	fprintRed(&msg, "%d", s.TotalUnsuccessfulProbes)
+	if s.TotalOutages > 0 {
+		outageNoun := "outage"
+		if s.TotalOutages != 1 {
+			outageNoun = "outages"
+		}
 
-	fprintYellow(&msg, "outages:             ")
-	fprintRed(&msg, "%d\n", s.TotalOutages)
+		fprintYellow(&msg, " in ")
+		fprintRed(&msg, "%d", s.TotalOutages)
+		fprintYellow(&msg, " %s", outageNoun)
+	}
+	msg.WriteString("\n")
 
-	fprintYellow(&msg, "last successful probe:   ")
+	fprintYellow(&msg, "last success:    ")
 	if s.LastSuccessfulProbe.IsZero() {
-		fprintRed(&msg, "Never succeeded\n")
+		fprintRed(&msg, "never\n")
 	} else {
 		fprintGreen(&msg, "%s\n", s.LastSuccessfulProbeFormatted())
 	}
 
-	fprintYellow(&msg, "last unsuccessful probe: ")
+	fprintYellow(&msg, "last failure:    ")
 	if s.LastUnsuccessfulProbe.IsZero() {
-		fprintGreen(&msg, "Never failed\n")
+		fprintGreen(&msg, "never\n")
 	} else {
 		fprintRed(&msg, "%s\n", s.LastUnsuccessfulProbeFormatted())
 	}
 
-	fprintYellow(&msg, "total uptime:   ")
+	fprintYellow(&msg, "uptime:          ")
 	fprintGreen(&msg, "%s\n", s.TotalUptimeDuration())
-	fprintYellow(&msg, "total downtime: ")
+	fprintYellow(&msg, "downtime:        ")
 	fprintRed(&msg, "%s\n", s.TotalDowntimeDuration())
 
 	if s.LongestUptime.Duration != 0 {
-		fprintYellow(&msg, "longest consecutive uptime:   ")
+		fprintYellow(&msg, "longest uptime:  ")
 		fprintGreen(&msg, "%s ", s.LongestUptimeDuration())
 		fprintYellow(&msg, "from ")
 		fprintLightBlue(&msg, "%s ", s.LongestUptimeStartTime())
@@ -173,7 +179,7 @@ func (p *ColorPrinter) PrintStatistics(s *stats.Statistics) {
 	}
 
 	if s.LongestDowntime.Duration != 0 {
-		fprintYellow(&msg, "longest consecutive downtime: ")
+		fprintYellow(&msg, "longest outage:  ")
 		fprintRed(&msg, "%s ", s.LongestDowntimeDuration())
 		fprintYellow(&msg, "from ")
 		fprintLightBlue(&msg, "%s ", s.LongestDowntimeStartTime())
@@ -187,64 +193,56 @@ func (p *ColorPrinter) PrintStatistics(s *stats.Statistics) {
 			timeNoun = "times"
 		}
 
-		fprintYellow(&msg, "retried to resolve hostname: %d %s\n",
-			s.RetriedHostnameLookups,
-			timeNoun,
-		)
+		fprintYellow(&msg, "hostname:        retried %d %s", s.RetriedHostnameLookups, timeNoun)
 
 		if s.FailedHostnameLookups > 0 {
-			timeNoun = "time"
+			lookupNoun := "lookup"
 			if s.FailedHostnameLookups != 1 {
-				timeNoun = "times"
+				lookupNoun = "lookups"
 			}
 
-			fprintYellow(&msg, "failed to resolve hostname: ")
-			fprintRed(&msg, "%d %s\n", s.FailedHostnameLookups, timeNoun)
+			fprintYellow(&msg, ", ")
+			fprintRed(&msg, "%d %s failed", s.FailedHostnameLookups, lookupNoun)
 		}
+		msg.WriteString("\n")
 
 		if len(s.HostnameChanges) > 1 {
-			fprintYellow(&msg, "IP address changes:\n")
-			for i := 0; i < len(s.HostnameChanges)-1; i++ {
-				fprintYellow(&msg, "  from ")
-				fprintRed(&msg, "%s", s.HostnameChanges[i].Addr.String())
-				fprintYellow(&msg, " to ")
-				fprintGreen(&msg, "%s", s.HostnameChanges[i+1].Addr.String())
-				fprintYellow(&msg, " at ")
-				fprintLightBlue(&msg, "%s ", s.HostnameChanges[i+1].WhenFormatted())
-				fprintYellow(&msg, "took ")
-				fprintLightBlue(&msg, "%s ms\n", s.HostnameChanges[i+1].DurationStr())
+			fprintYellow(&msg, "IP changes:      %d\n", len(s.HostnameChanges)-1)
+			fprintYellow(&msg, "  started with   ")
+			fprintGreen(&msg, "%s\n", s.HostnameChanges[0].Addr.String())
+
+			for _, change := range s.HostnameChanges[1:] {
+				fprintYellow(&msg, "  changed to     ")
+				fprintGreen(&msg, "%s ", change.Addr.String())
+				fprintYellow(&msg, "at ")
+				fprintLightBlue(&msg, "%s", change.WhenFormatted())
+				fprintYellow(&msg, ", lookup took ")
+				fprintLightBlue(&msg, "%s", change.DurationStr())
+				fprintYellow(&msg, " ms\n")
 			}
 		}
 	}
 
 	if s.TotalSuccessfulProbes > 0 {
-		fprintYellow(&msg, "rtt ")
-		fprintGreen(&msg, "min")
-		fprintYellow(&msg, "/")
-		fprintCyan(&msg, "avg")
-		fprintYellow(&msg, "/")
-		fprintRed(&msg, "max")
-		fprintYellow(&msg, "/")
-		fprintLightBlue(&msg, "stddev: ")
-		fprintGreen(&msg, "%.3f", s.RTTResults.Min)
-		fprintYellow(&msg, "/")
-		fprintCyan(&msg, "%.3f", s.RTTResults.Average)
-		fprintYellow(&msg, "/")
-		fprintRed(&msg, "%.3f", s.RTTResults.Max)
-		fprintYellow(&msg, "/")
-		fprintLightBlue(&msg, "%.3f", s.RTTResults.StdDev)
+		fprintYellow(&msg, "rtt:             ")
+		fprintGreen(&msg, "%.3f min", s.RTTResults.Min)
+		fprintYellow(&msg, " / ")
+		fprintCyan(&msg, "%.3f avg", s.RTTResults.Average)
+		fprintYellow(&msg, " / ")
+		fprintRed(&msg, "%.3f max", s.RTTResults.Max)
+		fprintYellow(&msg, " / ")
+		fprintLightBlue(&msg, "%.3f stddev", s.RTTResults.StdDev)
 		fprintYellow(&msg, " ms\n")
 	}
 
-	fprintYellow(&msg, "%s\n", strings.Repeat("-", 40))
-	fprintYellow(&msg, "TCPing started at: %s\n", s.StartTimeFormatted())
+	fprintYellow(&msg, "started:         %s\n", s.StartTimeFormatted())
 
 	// If the program was not terminated, no need to show the end time
 	if !s.EndTime.IsZero() {
-		fprintYellow(&msg, "TCPing ended at:   %s\n", s.EndTimeFormatted())
+		fprintYellow(&msg, "ended:           %s\n", s.EndTimeFormatted())
 	}
 
-	fprintYellow(&msg, "duration (HH:MM:SS): %s\n\n", s.RuntimeDuration())
+	fprintYellow(&msg, "duration:        %s\n\n", s.RuntimeDuration())
 
 	fmt.Print(msg.String())
 }

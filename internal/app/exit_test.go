@@ -69,8 +69,8 @@ func TestExitStatus(t *testing.T) {
 		want     int
 		wantLine string
 	}{
-		{"the probe succeeds", open.Addr().String(), 0, "1 received"},
-		{"no probe succeeds", closedAddr, 1, "0 received"},
+		{"the probe succeeds", open.Addr().String(), 0, "succeeded:       1\n"},
+		{"no probe succeeds", closedAddr, 1, "succeeded:       0\n"},
 	}
 
 	for _, tt := range tests {
