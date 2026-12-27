@@ -154,6 +154,9 @@ func TestProcessUserInputRejectsBadTargets(t *testing.T) {
 		{args: "example.com 443 444 -c 1", want: `unexpected argument "444", give only the host and the port`},
 		{args: "https://example.com 443 444", want: `unexpected argument "444", give only the host and the port`},
 		{args: "example.com:443 80", want: `"example.com:443" already has a port, give either host:port or host port`},
+		{args: "::1:18081", want: `no port found in "::1:18081", an IPv6 address needs brackets before a port, like "[::1]:53"`},
+		{args: "--udp-server ::1:53", want: `no port found in "::1:53", an IPv6 address needs brackets before a port, like "[::1]:53"`},
+		{args: "--json-server fe80::1%eth0", want: `no port found in "fe80::1%eth0", an IPv6 address needs brackets before a port, like "[::1]:53"`},
 		{args: "[::1]:443 80", want: `"[::1]:443" already has a port, give either host:port or host port`},
 	}
 

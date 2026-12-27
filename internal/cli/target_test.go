@@ -40,10 +40,9 @@ func TestParseHostPortArgs(t *testing.T) {
 			wantPort: "8080",
 		},
 		{
-			name:     "IPv6 without brackets and port is ambiguous, returned as-is",
-			args:     []string{"2001:db8::1:8080"},
-			wantHost: "2001:db8::1:8080",
-			wantPort: "",
+			name:    "IPv6 without brackets and port is ambiguous",
+			args:    []string{"2001:db8::1:8080"},
+			wantErr: true,
 		},
 		{
 			name:     "localhost:port format",
@@ -58,9 +57,25 @@ func TestParseHostPortArgs(t *testing.T) {
 			wantPort: "22",
 		},
 		{
-			name:     "IPv6 localhost without brackets is ambiguous, returned as-is",
-			args:     []string{"::1:22"},
-			wantHost: "::1:22",
+			name:    "IPv6 localhost without brackets is ambiguous",
+			args:    []string{"::1:22"},
+			wantErr: true,
+		},
+		{
+			name:    "IPv6 without brackets and a port too long to be part of it",
+			args:    []string{"::1:18081"},
+			wantErr: true,
+		},
+		{
+			name:     "IPv6 with brackets, a zone and a port",
+			args:     []string{"[fe80::1%eth0]:22"},
+			wantHost: "fe80::1%eth0",
+			wantPort: "22",
+		},
+		{
+			name:     "a URL with a scheme we do not handle",
+			args:     []string{"ftp://example.com:21"},
+			wantHost: "ftp://example.com:21",
 			wantPort: "",
 		},
 		{

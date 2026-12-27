@@ -26,12 +26,23 @@ func convertAndValidatePort(port string) (uint16, error) {
 	return uint16(parsedPort), nil
 }
 
+// isBareIPv6 reports whether host is an IPv6 address without brackets, with or
+// without a port after it.
+func isBareIPv6(host string) bool {
+	ip, _ := netip.ParseAddr(host)
+	ipBeforePort, _ := netip.ParseAddr(host[:max(strings.LastIndex(host, ":"), 0)])
+	return ip.Is6() || ipBeforePort.Is6()
+}
+
 // parseHostPortArgs handles both "host port" and "host:port" formats
 func parseHostPortArgs(args []string) (host string, port string, err error) {
 	if len(args) == 1 {
 		// We have `host:port`
 		if h, p, err := net.SplitHostPort(args[0]); err == nil {
 			return h, p, nil
+		}
+		if isBareIPv6(args[0]) {
+			return "", "", fmt.Errorf("no port found in %q, an IPv6 address needs brackets before a port, like \"[::1]:53\"", args[0])
 		}
 		return args[0], "", nil
 	}
@@ -94,9 +105,7 @@ func checkIPv6Brackets(rawURL string) error {
 	}
 	host = host[strings.LastIndex(host, "@")+1:]
 
-	ip, _ := netip.ParseAddr(host)
-	ipBeforePort, _ := netip.ParseAddr(host[:max(strings.LastIndex(host, ":"), 0)])
-	if ip.Is6() || ipBeforePort.Is6() {
+	if isBareIPv6(host) {
 		return fmt.Errorf("invalid URL %q, an IPv6 address needs brackets, like \"%s://[::1]\" or \"%s://[::1]:53\"", rawURL, scheme, scheme)
 	}
 
