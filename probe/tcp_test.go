@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pouriyajamshidi/tcping/v3/config"
 	"github.com/pouriyajamshidi/tcping/v3/nic"
 )
 
@@ -67,6 +68,28 @@ func reservedButClosedPort(t *testing.T) uint16 {
 	_ = l.Close()
 
 	return uint16(port)
+}
+
+func TestNewTcping_UsesConfig(t *testing.T) {
+	cfg := config.Config{
+		Hostname:      "example.com",
+		Port:          8443,
+		Timeout:       3 * time.Second,
+		SkipTLSVerify: true,
+		Proxy:         &url.URL{Scheme: "https", Host: "proxy.example.com:3128"},
+		ProxyAddr:     netip.MustParseAddrPort("192.0.2.1:3128"),
+		NetworkInterface: nic.NetworkInterface{
+			Use: true,
+		},
+	}
+
+	tp := NewTcping(cfg)
+
+	if tp.hostname != cfg.Hostname || tp.port != cfg.Port ||
+		tp.timeout != cfg.Timeout || !tp.skipTLSVerify || !tp.networkInterface.Use ||
+		tp.proxy != cfg.Proxy || tp.proxyAddr != cfg.ProxyAddr {
+		t.Errorf("NewTcping(%+v) did not carry the config over: %+v", cfg, tp)
+	}
 }
 
 // --- address -------------------------------------------------------------

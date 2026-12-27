@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pouriyajamshidi/tcping/v3/config"
 	"github.com/pouriyajamshidi/tcping/v3/nic"
 )
 
@@ -37,6 +38,30 @@ func httpingFor(t *testing.T, srv *httptest.Server, path string) (HTTPing, netip
 		url:           srv.URL + path,
 		skipTLSVerify: true,
 	}, addrPort.Addr()
+}
+
+func TestNewHTTPing_UsesConfig(t *testing.T) {
+	cfg := config.Config{
+		Hostname:      "example.com",
+		URL:           "https://example.com/health",
+		Port:          8443,
+		Timeout:       3 * time.Second,
+		SkipTLSVerify: true,
+		FullPage:      true,
+		Proxy:         &url.URL{Scheme: "http", Host: "proxy.example.com:3128"},
+		ProxyAddr:     netip.MustParseAddrPort("192.0.2.1:3128"),
+		NetworkInterface: nic.NetworkInterface{
+			Use: true,
+		},
+	}
+
+	h := NewHTTPing(cfg)
+
+	if h.url != cfg.URL || h.port != cfg.Port ||
+		h.timeout != cfg.Timeout || !h.skipTLSVerify || !h.fullPage || !h.networkInterface.Use ||
+		h.proxy != cfg.Proxy || h.proxyAddr != cfg.ProxyAddr {
+		t.Errorf("NewHTTPing(%+v) did not carry the config over: %+v", cfg, h)
+	}
 }
 
 func TestHTTPing_Success(t *testing.T) {

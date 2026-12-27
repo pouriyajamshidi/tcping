@@ -93,6 +93,22 @@ func closedUDPPort(t *testing.T) uint16 {
 	return uint16(port)
 }
 
+func TestNewUDPing_UsesConfig(t *testing.T) {
+	cfg := config.Config{
+		Port:    53,
+		Timeout: 2 * time.Second,
+		NetworkInterface: nic.NetworkInterface{
+			Use: true,
+		},
+	}
+
+	up := NewUDPing(cfg)
+
+	if up.port != cfg.Port || up.timeout != cfg.Timeout || !up.networkInterface.Use {
+		t.Errorf("NewUDPing(%+v) did not carry the config over: %+v", cfg, up)
+	}
+}
+
 // --- Ping ------------------------------------------------------------------
 
 func TestUDPPing_SucceedsAgainstAnEchoServer(t *testing.T) {
