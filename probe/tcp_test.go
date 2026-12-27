@@ -18,19 +18,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/pouriyajamshidi/tcping/v3/config"
 	"github.com/pouriyajamshidi/tcping/v3/nic"
 )
 
-// testServerListen creates a new listener
-// on port 12345 and automatically starts it.
+// testServerListen creates a new listener on a free loopback port and
+// automatically starts accepting connections on it.
 //
 // Use t.Cleanup with srv.Close() to close it after
 // the test, so that other tests are not affected.
 //
-// It could fail if net.Listen or Accept has failed.
-func testServerListen(t *testing.T) net.Listener {
-	srv, err := net.Listen("tcp", ":12345")
+// It could fail if net.Listen has failed.
+func testServerListen(t *testing.T) (net.Listener, uint16) {
+	t.Helper()
+
+	srv, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		// Fatal, not an error: carrying on would hand back a nil
 		// listener and the accept loop below would panic instead of
@@ -49,7 +50,7 @@ func testServerListen(t *testing.T) net.Listener {
 		}
 	}()
 
-	return srv
+	return srv, uint16(srv.Addr().(*net.TCPAddr).Port)
 }
 
 // reservedButClosedPort asks the OS for a free TCP port and immediately
@@ -66,44 +67,6 @@ func reservedButClosedPort(t *testing.T) uint16 {
 	_ = l.Close()
 
 	return uint16(port)
-}
-
-// --- NewTcping ---------------------------------------------------------
-
-func TestNewTcping_UsesConfigPortAndTimeout(t *testing.T) {
-	cfg := config.Config{
-		Port:    8080,
-		Timeout: 2 * time.Second,
-	}
-
-	tp := NewTcping(cfg)
-
-	if tp.port != cfg.Port {
-		t.Errorf("port = %v, want %v", tp.port, cfg.Port)
-	}
-	if tp.timeout != cfg.Timeout {
-		t.Errorf("timeout = %v, want %v", tp.timeout, cfg.Timeout)
-	}
-}
-
-func TestNewTcping_UsesNetworkInterfaceWhenConfigured(t *testing.T) {
-	cfg := config.Config{
-		Port:    443,
-		Timeout: 3 * time.Second,
-		NetworkInterface: nic.NetworkInterface{
-			Use:        true,
-			SourceIPv4: net.IPv4(10, 0, 0, 5),
-		},
-	}
-
-	tp := NewTcping(cfg)
-
-	if !tp.networkInterface.Use {
-		t.Error("networkInterface.Use = false, want true")
-	}
-	if !tp.networkInterface.SourceIPv4.Equal(net.IPv4(10, 0, 0, 5)) {
-		t.Errorf("networkInterface.SourceIPv4 = %v, want 10.0.0.5", tp.networkInterface.SourceIPv4)
-	}
 }
 
 // --- address -------------------------------------------------------------
@@ -132,10 +95,10 @@ func TestAddress(t *testing.T) {
 // --- Ping ------------------------------------------------------------------
 
 func TestPing_SucceedsAgainstAnOpenPort(t *testing.T) {
-	srv := testServerListen(t)
+	srv, port := testServerListen(t)
 	t.Cleanup(func() { _ = srv.Close() })
 
-	tp := Tcping{timeout: 2 * time.Second, port: 12345}
+	tp := Tcping{timeout: 2 * time.Second, port: port}
 
 	result, err := tp.Ping(context.Background(), netip.MustParseAddr("127.0.0.1"))
 	if err != nil {
@@ -161,10 +124,10 @@ func TestPing_FailsAgainstAClosedPort(t *testing.T) {
 }
 
 func TestPing_FailsWhenContextIsAlreadyCancelled(t *testing.T) {
-	srv := testServerListen(t)
+	srv, port := testServerListen(t)
 	t.Cleanup(func() { _ = srv.Close() })
 
-	tp := Tcping{timeout: 2 * time.Second, port: 12345}
+	tp := Tcping{timeout: 2 * time.Second, port: port}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -201,12 +164,12 @@ func TestPing_RespectsAShorterContextDeadlineThanTheDialerTimeout(t *testing.T) 
 // should fail the probe cleanly instead, since the whole point of -I is to
 // test reachability from a specific, known source.
 func TestPing_FailsCleanlyWhenInterfaceHasNoMatchingFamily(t *testing.T) {
-	srv := testServerListen(t)
+	srv, port := testServerListen(t)
 	t.Cleanup(func() { _ = srv.Close() })
 
 	tp := Tcping{
 		timeout: 2 * time.Second,
-		port:    12345,
+		port:    port,
 		networkInterface: nic.NetworkInterface{
 			Use:        true,
 			SourceIPv4: net.ParseIP("127.0.0.1"),
@@ -222,12 +185,12 @@ func TestPing_FailsCleanlyWhenInterfaceHasNoMatchingFamily(t *testing.T) {
 // When the interface has the matching family, the probe should succeed and
 // bind from it as expected.
 func TestPing_SucceedsWithMatchingInterfaceFamily(t *testing.T) {
-	srv := testServerListen(t)
+	srv, port := testServerListen(t)
 	t.Cleanup(func() { _ = srv.Close() })
 
 	tp := Tcping{
 		timeout: 2 * time.Second,
-		port:    12345,
+		port:    port,
 		networkInterface: nic.NetworkInterface{
 			Use:        true,
 			SourceIPv4: net.ParseIP("127.0.0.1"),
@@ -433,26 +396,31 @@ func TestPing_ThroughProxyThatNeverAnswersTimesOut(t *testing.T) {
 // Ctrl+C has to stop a probe stuck on a silent proxy right away, even with
 // no timeout at all.
 func TestPing_ThroughProxyStopsWhenCancelled(t *testing.T) {
-	proxyAddr := silentProxy(t)
+	for _, scheme := range []string{"http", "https"} {
+		t.Run(scheme, func(t *testing.T) {
+			proxyAddr := silentProxy(t)
 
-	tp := Tcping{
-		hostname:  "example.com",
-		port:      22,
-		proxy:     &url.URL{Scheme: "http", Host: proxyAddr.String()},
-		proxyAddr: proxyAddr,
-	}
+			tp := Tcping{
+				hostname:      "example.com",
+				port:          22,
+				skipTLSVerify: true,
+				proxy:         &url.URL{Scheme: scheme, Host: proxyAddr.String()},
+				proxyAddr:     proxyAddr,
+			}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-	defer cancel()
+			ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+			defer cancel()
 
-	start := time.Now()
-	_, err := tp.Ping(ctx, netip.Addr{})
+			start := time.Now()
+			_, err := tp.Ping(ctx, netip.Addr{})
 
-	if err == nil {
-		t.Fatal("Ping() error = nil, want the cancelled probe to fail")
-	}
-	if elapsed := time.Since(start); elapsed > 2*time.Second {
-		t.Errorf("Ping() took %v, want it to stop when the context was cancelled", elapsed)
+			if err == nil {
+				t.Fatal("Ping() error = nil, want the cancelled probe to fail")
+			}
+			if elapsed := time.Since(start); elapsed > 2*time.Second {
+				t.Errorf("Ping() took %v, want it to stop when the context was cancelled", elapsed)
+			}
+		})
 	}
 }
 

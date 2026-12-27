@@ -48,33 +48,34 @@ func (t Tcping) pingThroughProxy(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 
-	conn, err := d.DialContext(ctx, tcp, t.proxyAddr.String())
+	rawConn, err := d.DialContext(ctx, tcp, t.proxyAddr.String())
 	if err != nil {
 		return Result{}, err
 	}
-	defer conn.Close()
+	defer rawConn.Close()
 
 	// The dial timeout only covered reaching the proxy. The deadline covers
 	// the talk with it as well.
 	if t.timeout > 0 {
-		if err := conn.SetDeadline(time.Now().Add(t.timeout)); err != nil {
+		if err := rawConn.SetDeadline(time.Now().Add(t.timeout)); err != nil {
 			return Result{}, err
 		}
 	}
 
 	// A deadline is the only thing that unblocks a read, so when the user
 	// hits Ctrl+C we set one in the past to give up right away.
-	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
+	stop := context.AfterFunc(ctx, func() { _ = rawConn.SetDeadline(time.Now()) })
 	defer stop()
 
-	result := Result{LocalAddr: conn.LocalAddr()}
+	result := Result{LocalAddr: rawConn.LocalAddr()}
 
 	if t.proxy.Scheme == "socks5" || t.proxy.Scheme == "socks5h" {
-		return result, socks5Connect(conn, t.hostname, t.port, t.proxy.User)
+		return result, socks5Connect(rawConn, t.hostname, t.port, t.proxy.User)
 	}
 
+	conn := rawConn
 	if t.proxy.Scheme == "https" {
-		conn = tls.Client(conn, &tls.Config{
+		conn = tls.Client(rawConn, &tls.Config{
 			ServerName:         t.proxy.Hostname(),
 			InsecureSkipVerify: t.skipTLSVerify,
 		})
