@@ -18,16 +18,14 @@ A cross-platform ping program using `TCP`, `UDP` or `HTTP(S)` instead of `ICMP`,
 > [!TIP]
 > This document is also available in [中文](docs/readme/README.cn.md), [日本語](docs/readme/README.ja.md), [한국어](docs/readme/README.ko.md), [فارسی](docs/readme/README.fa.md), [Deutsch](docs/readme/README.de.md), [Français](docs/readme/README.fr.md), [Nederlands](docs/readme/README.nl.md) and [Español](docs/readme/README.es.md).
 
-- An alternative to `ping` where `ICMP` is blocked, probing over `TCP`, `HTTP(S)` or `UDP`.
-- Reports the packet loss and the minimum, average, maximum and standard deviation of the latency, the same way `ping` does, plus the longest uptime and downtime and when they happened.
-- Prints the statistics at any time by pressing the `Enter` key, without stopping the program.
-- Outputs in **colored**, **plain**, **JSON**, **CSV** or **sqlite3** format, or sends every probe as metrics over **OTLP** (Grafana Alloy, the OpenTelemetry Collector and others) or to **InfluxDB**.
-- Shows the status code, the TLS version and cipher, the certificate expiry and the connect, TLS handshake and first-byte timings of every `HTTP(S)` probe.
-- Resolves the target's hostname again after a number of failures (`-r`) or before every probe (`--resolve-every-probe`), and reports how long each lookup took. Suitable to test your `DNS` load balancing or Global Server Load Balancer `(GSLB)`.
-- Lets you pick the **source interface**, the **timeout**, the **interval** and the **DNS server**, and enforce `IPv4` or `IPv6`.
-- Numbers _successful_ and _unsuccessful_ probes separately, so the totals are visible at a glance.
-
-Check out the [demos](#demos) to get a look and feel of **tcping**.
+- Works like `ping` when `ICMP` is blocked, probing over `TCP`, `HTTP(S)` or `UDP`.
+- Reports packet loss, latency stats (min, avg, max, stddev), and the longest uptime and downtime.
+- Press `Enter` at any time to print stats without stopping the program.
+- Outputs in **colored**, **plain**, **JSON**, **CSV** or **sqlite3**, or sends metrics to **OTLP** (Prometheus, Grafana Alloy, OpenTelemetry Collector) and **InfluxDB**.
+- Inspects `HTTP(S)` status codes, TLS version and cipher, certificate expiry, and connect/TLS/first-byte timings.
+- Re-resolves hostnames after failures (`-r`) or on every probe (`--resolve-every-probe`) with lookup timings, useful for testing DNS load balancing and GSLB.
+- Lets you pick the source interface, timeout, interval, DNS server, proxy, and `IPv4` or `IPv6`.
+- Numbers _successful_ and _unsuccessful_ probes separately so totals are clear at a glance.
 
 ---
 
@@ -52,43 +50,43 @@ Check out the [demos](#demos) to get a look and feel of **tcping**.
 <details>
 <summary><b>Click to see more demos</b></summary>
 
-### Timestamped probes over IPv4 (`-D -4`) flags
+### Timestamped probes over IPv4 (`-D -4`)
 
 ![tcping timestamp example](docs/Images/gifs/tcping_timestamp.gif)
 
 ---
 
-### Plain output, statistics only when Enter is pressed (`--no-color --no-stats`) flags
+### Plain output, stats only on Enter (`--no-color --no-stats`)
 
 ![tcping plain output example](docs/Images/gifs/tcping_plain.gif)
 
 ---
 
-### Retry hostname lookup (`-r`) flag
+### Retry hostname lookup (`-r`)
 
 ![tcping resolve example](docs/Images/gifs/tcping_resolve.gif)
 
 ---
 
-### JSON output (`-j --pretty`) flag
+### JSON output (`-j --pretty`)
 
 ![tcping json example](docs/Images/gifs/tcping_json_pretty.gif)
 
 ---
 
-### Streaming the JSON output to a collector (`--json-url --json-server`) flags
+### Streaming JSON to a collector (`--json-url --json-server`)
 
 ![tcping JSON streaming example](docs/Images/gifs/tcping_json_stream.gif)
 
 ---
 
-### Hostname resolution timing (`--resolve-every-probe`) flag
+### Hostname resolution timing (`--resolve-every-probe`)
 
 ![tcping resolution timing example](docs/Images/gifs/tcping_dns_timing.gif)
 
 ---
 
-### Source interface (`-I`) flag
+### Source interface (`-I`)
 
 ![tcping interface example](docs/Images/gifs/tcping_interface.gif)
 
@@ -100,31 +98,31 @@ Check out the [demos](#demos) to get a look and feel of **tcping**.
 
 ---
 
-### HTTP(S) probe details (`-v`) flag
+### HTTP(S) probe details (`-v`)
 
 ![tcping HTTP verbose example](docs/Images/gifs/tcping_http_verbose.gif)
 
 ---
 
-### Skipping certificate verification (`--insecure`) flag
+### Skipping certificate verification (`--insecure`)
 
 ![tcping skip TLS example](docs/Images/gifs/tcping_skip_tls.gif)
 
 ---
 
-### Probes through a proxy (`--proxy`) flag
+### Probes through a proxy (`--proxy`)
 
 ![tcping proxy example](docs/Images/gifs/tcping_proxy.gif)
 
 ---
 
-### UDP probes against a UDP server (`--udp-server`) flag
+### UDP probes against a UDP server (`--udp-server`)
 
 ![tcping UDP example](docs/Images/gifs/tcping_udp.gif)
 
 ---
 
-### Only the failed probes (`--failures-only`) flag
+### Only failed probes (`--failures-only`)
 
 ![tcping failures only example](docs/Images/gifs/tcping_failures_only.gif)
 
@@ -134,76 +132,26 @@ Check out the [demos](#demos) to get a look and feel of **tcping**.
 
 ## Download and Installation
 
-| Platform                                              | Install with                                                                                |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| [Windows](#windows)                                   | `winget install pj.tcping`                                                                  |
-| [macOS](#macos)                                       | `brew install pouriyajamshidi/tap/tcping`                                                   |
-| [Debian, Ubuntu](#linux---package-repositories)       | `sudo apt install tcping`, after adding the repository                                      |
-| [Fedora, RHEL, CentOS](#linux---package-repositories) | `sudo dnf install tcping`, after adding the repository                                      |
-| [Alpine](#linux---package-repositories)               | `sudo apk add tcping`, after adding the repository                                          |
-| [Arch, Manjaro](#linux---package-repositories)        | `yay -S pj.tcping`, not available yet                                                       |
-| [Any Linux](#linux---one-line-install)                | a [one-line install](#linux---one-line-install) or a [package file](#linux---package-files) |
-| [BSD](#bsd-and-linux---manual-way)                    | the [prebuilt binary](#bsd-and-linux---manual-way)                                          |
-| [Nix](#nix)                                           | `nix profile install github:pouriyajamshidi/tcping`                                         |
-| [Docker](#other-ways)                                 | `docker run -it pouriyajamshidi/tcping example.com 443`                                     |
-| [Go](#other-ways)                                     | `go install github.com/pouriyajamshidi/tcping/v3@latest`                                    |
+| Platform             | Install                                                                                               |
+| -------------------- | ----------------------------------------------------------------------------------------------------- |
+| Windows              | `winget install pj.tcping`                                                                            |
+| macOS                | `brew install pouriyajamshidi/tap/tcping`                                                             |
+| Linux                | [Package repositories](#linux-package-repositories), one-line install, or package files below         |
+| BSD                  | Prebuilt binary from the [releases page](https://github.com/pouriyajamshidi/tcping/releases/latest/)  |
+| Nix                  | `nix profile install github:pouriyajamshidi/tcping`                                                   |
+| Docker               | `docker run -it pouriyajamshidi/tcping example.com 443`                                               |
+| Go (`1.27.5+`)       | `go install github.com/pouriyajamshidi/tcping/v3@latest`                                              |
 
-The binaries are static, meaning they carry everything they need inside one file
-and do not depend on any library being present on your machine. They live on the
-[release page](https://github.com/pouriyajamshidi/tcping/releases/latest/), for
-_amd64_ and _arm64_.
+Static binaries for `amd64` and `arm64` are on the [releases page](https://github.com/pouriyajamshidi/tcping/releases/latest/).
 
-Once you are done with the installation, head to the [usage](#usage) section.
+> [!NOTE]
+> On Windows, `--sqlite` is not supported, and Windows Defender may show a false positive (common for Go binaries; see the [Go FAQ](https://go.dev/doc/faq#virus)).
 
-### Windows
+### Linux package repositories
 
-The best way to install **tcping** on Windows is through _Windows Package Manager_ by utilizing [WinGet](https://learn.microsoft.com/en-us/windows/package-manager/winget/?ref=github.com%2Fpouriyajamshidi%2Ftcping), which is available on practically all Windows _10_ and _11_ machines by default since September of 2020:
+Adding the repo lets your package manager handle installs and updates.
 
-```powershell
-winget install pj.tcping
-```
-
-To install it by hand instead, extract the downloaded zip file and copy `tcping.exe` to your system [PATH](https://www.howtogeek.com/118594/how-to-edit-your-system-path-for-easy-command-line-access/) like `C:\Windows\System32`.
-
-> [!CAUTION]
-> TCPING might falsely get flagged by Windows Defender or some anti-malware software. This is common among Go programs. Check out the official statement from the Go team [here](https://go.dev/doc/faq#virus).
-
-> [!WARNING]
-> The `--sqlite` (sqlite3) output format is not available on Windows binaries anymore. All the other flags work as expected.
-
-### macOS
-
-```bash
-brew install pouriyajamshidi/tap/tcping
-```
-
-### Linux - One-line install
-
-Paste the following in your terminal to grab the latest binary for your architecture and install it:
-
-```bash
-cd /tmp &&
-ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/') &&
-curl -fLO "https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-$ARCH.tar.gz" &&
-tar -xf "tcping-linux-$ARCH.tar.gz" &&
-sudo install tcping /usr/local/bin/ &&
-tcping --version
-```
-
-See [Shell Completions](#shell-completions) to set up tab completion.
-
-If you don't have `curl`, swap its line for `wget`:
-
-```bash
-wget "https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-$ARCH.tar.gz" &&
-```
-
-### Linux - Package repositories
-
-Adding the repository once means `apt`, `dnf` or `apk` handles installs and
-upgrades from then on, like any other package.
-
-**Debian**, **Ubuntu** and their flavors:
+**Debian / Ubuntu:**
 
 ```bash
 sudo install -d /etc/apt/keyrings &&
@@ -213,14 +161,14 @@ sudo install -d /etc/apt/keyrings &&
   sudo apt install tcping
 ```
 
-**Fedora**, **RHEL**, **CentOS** and their flavors:
+**Fedora / RHEL / CentOS:**
 
 ```bash
 sudo curl -fsSL https://packages.thegraynode.io/rpm/pouriyajamshidi.repo -o /etc/yum.repos.d/pouriyajamshidi.repo &&
   sudo dnf install tcping
 ```
 
-**Alpine**:
+**Alpine:**
 
 ```bash
 sudo curl -fsSL https://packages.thegraynode.io/keys/pouriyajamshidi.rsa.pub -o /etc/apk/keys/pouriyajamshidi.rsa.pub &&
@@ -229,21 +177,33 @@ sudo curl -fsSL https://packages.thegraynode.io/keys/pouriyajamshidi.rsa.pub -o 
   sudo apk add tcping
 ```
 
-**Arch**, **Manjaro**, **EndeavourOS** and their flavors have it on the
-[AUR](https://aur.archlinux.org/packages/pj.tcping), so use your favorite helper:
+**Arch / Manjaro (AUR):**
 
 ```bash
 yay -S pj.tcping
 ```
 
 > [!NOTE]
-> The AUR package is not available yet, because AUR registrations are closed for now. Until then, use the [Arch package file](#linux---package-files) or the [one-line install](#linux---one-line-install).
+> The AUR package is not published yet because AUR registrations are closed for now. Use the `.pkg.tar.zst` package file or the one-line install until then.
 
-### Linux - Package files
+<details>
+<summary><b>Linux one-line install</b></summary>
 
-Without adding a repository, download the package for your distro from the
-[release page](https://github.com/pouriyajamshidi/tcping/releases/latest/) and
-install it:
+```bash
+cd /tmp &&
+  ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/') &&
+  curl -fLO "https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-$ARCH.tar.gz" &&
+  tar -xf "tcping-linux-$ARCH.tar.gz" &&
+  sudo install tcping /usr/local/bin/ &&
+  tcping --version
+```
+
+</details>
+
+<details>
+<summary><b>Linux package files (.deb, .rpm, .pkg.tar.zst, .apk)</b></summary>
+
+Download the package for your distro from the [releases page](https://github.com/pouriyajamshidi/tcping/releases/latest/) (swap `amd64` for `arm64` on ARM):
 
 | Distro               | Package                    | Install                                             |
 | -------------------- | -------------------------- | --------------------------------------------------- |
@@ -252,536 +212,294 @@ install it:
 | Arch, Manjaro        | `tcping-amd64.pkg.tar.zst` | `sudo pacman -U ./tcping-amd64.pkg.tar.zst`         |
 | Alpine               | `tcping-amd64.apk`         | `sudo apk add --allow-untrusted ./tcping-amd64.apk` |
 
-Swap `amd64` for `arm64` on ARM machines. All four install the binary and the
-[shell completions](#shell-completions) for you. Machines without `dnf` can use
-`yum` instead, and Alpine needs `--allow-untrusted` because our packages are not
-signed with an Alpine key.
+All four install both `tcping` and its shell completions. Use `yum` if `dnf` is not installed.
 
-### BSD and Linux - Manual Way
+</details>
 
-Download the file for your respective OS and architecture:
+<details>
+<summary><b>Manual install, Nix, Docker, x-cmd, and building from source</b></summary>
 
-```bash
-wget https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-freebsd-amd64.tar.gz
-# Or for Linux ARM64 machines and using cURL
-curl -fLO https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-linux-arm64.tar.gz
-```
+**Windows (manual):** Extract the zip from the [releases page](https://github.com/pouriyajamshidi/tcping/releases/latest/) and put `tcping.exe` in a folder on your `PATH` (such as `C:\Windows\System32`).
 
-Extract it and copy the executable to your system `PATH` like `/usr/local/bin/`:
+**BSD / Linux (manual):**
 
 ```bash
-tar -xvf tcping-freebsd-amd64.tar.gz &&
+curl -fLO https://github.com/pouriyajamshidi/tcping/releases/latest/download/tcping-freebsd-amd64.tar.gz &&
+  tar -xf tcping-freebsd-amd64.tar.gz &&
   chmod +x tcping &&
-  sudo cp tcping /usr/local/bin/
+  sudo mv tcping /usr/local/bin/
 ```
 
-See [Shell Completions](#shell-completions) to set up tab completion.
-
-### Nix
-
-**tcping** ships a flake, so on any machine that has [Nix](https://nixos.org/download/)
-you can run it without installing anything:
+**Nix:**
 
 ```bash
-nix run github:pouriyajamshidi/tcping -- example.com 80
+nix run github:pouriyajamshidi/tcping -- example.com 80   # run without installing
+nix profile install github:pouriyajamshidi/tcping         # install with completions
 ```
 
-Or install it for good:
+**Docker:**
 
 ```bash
-nix profile install github:pouriyajamshidi/tcping
+docker pull pouriyajamshidi/tcping:latest
+# or from GitHub Container Registry
+docker pull ghcr.io/pouriyajamshidi/tcping:latest
 ```
 
-Both give you the binary and the [shell completions](#shell-completions). The
-flake also has a `devShells.default` with everything needed to work on tcping,
-which you get with `nix develop`.
+**x-cmd:**
 
-### Other ways
+```bash
+x tcping example.com 80   # run directly without installing
+```
 
-- `Docker` images:
+**Build from source:**
 
-  ```bash
-  docker pull pouriyajamshidi/tcping:latest
-  # Or
-  docker pull ghcr.io/pouriyajamshidi/tcping:latest
-  ```
+```bash
+make build   # places the binary in build/
+```
 
-- Using `go install`:
+</details>
 
-  > This requires at least go version `1.27.5`
+<details>
+<summary><b>Shell completions (bash, zsh, fish, PowerShell)</b></summary>
 
-  ```bash
-  go install github.com/pouriyajamshidi/tcping/v3@latest
-  ```
+Homebrew, Nix, and the Linux packages install completions for you. Otherwise, generate them with `--completions <shell>` and restart your shell:
 
-- [x tcping](https://x-cmd.com/pkg/tcping):
-
-  **Directly without installation** in [x-cmd](https://www.x-cmd.com).
-
-  ```bash
-  x tcping example.com 80
-  ```
-
-  Or install `tcping` locally using x-cmd, without needing root privileges or affecting your global setup.
-
-  ```bash
-  x env use tcping
-  tcping example.com 80
-  ```
-
-- Finally, you can compile the code yourself by running the `make` command:
-
-  ```bash
-  make build
-  ```
-
-  This will place the executable in the `build` folder.
-
-### Shell Completions
-
-**tcping** carries completion scripts for `bash`, `zsh`, `fish` and `PowerShell`
-and prints them with `--completions <shell>`. They complete the flags, the
-interface names for `-I` and the file names for `--csv` and `--sqlite`.
-
-The Linux packages, Homebrew, the AUR package, Nix and the
-[one-line install](#linux---one-line-install) put them in place for you.
-Otherwise, save the one for your shell:
-
-- `bash`:
-
+- **bash:**
   ```bash
   tcping --completions bash | sudo tee /usr/share/bash-completion/completions/tcping >/dev/null
   ```
-
-- `zsh`:
-
+- **zsh:**
   ```bash
   tcping --completions zsh | sudo tee /usr/share/zsh/site-functions/_tcping >/dev/null
   ```
-
-- `fish`:
-
+- **fish:**
   ```bash
   mkdir -p ~/.config/fish/completions &&
     tcping --completions fish > ~/.config/fish/completions/tcping.fish
   ```
-
-- `PowerShell`, by loading it from your profile:
-
+- **PowerShell** (single-dash flags need PowerShell 7):
   ```powershell
   New-Item -ItemType Directory -Force (Split-Path $PROFILE) | Out-Null
   Add-Content $PROFILE "tcping --completions powershell | Out-String | Invoke-Expression"
   ```
 
-  Single-dash flags like `-i` need PowerShell 7, since Windows PowerShell 5.1
-  only completes the `--` ones.
-
-Start a new shell afterwards to pick them up.
+</details>
 
 ---
 
 ## Usage
 
-Give **tcping** a target and a port, and it starts probing:
+Give **tcping** a target and a port to start probing:
 
 ```bash
 tcping www.example.com 443
 tcping www.example.com:443          # host:port works too
 tcping 192.168.1.1:80
-tcping '[2001:db8::1]:443'          # quoted, so the shell leaves it alone
-tcping https://www.example.com      # probed over HTTP(S)
-tcping udp://127.0.0.1 53           # probed over UDP
-tcping tcp://www.example.com 443    # tcp:// works too
+tcping '[2001:db8::1]:443'          # quote IPv6 brackets for your shell
+tcping https://www.example.com      # HTTP(S)
+tcping udp://127.0.0.1 53           # UDP
+tcping tcp://www.example.com 443    # explicit TCP
 ```
 
-Some of the things you can ask of a run:
+Common options:
 
 ```bash
 tcping www.example.com 443 -c 5            # stop after 5 probes
-tcping www.example.com 443 -i 2 -t 5       # 2 seconds between probes, 5 seconds timeout
-tcping www.example.com 443 -I eth2         # send the probes from a given interface
-tcping www.example.com 443 -4              # or -6, to enforce an address family
-tcping www.example.com 443 -D              # show a timestamp for each probe
-tcping www.example.com 443 -r 5            # resolve the hostname again after 5 failures
+tcping www.example.com 443 -i 2 -t 5       # 2s interval, 5s timeout
+tcping www.example.com 443 -I eth2         # probe from a specific interface
+tcping www.example.com 443 -4              # force IPv4 (or -6 for IPv6)
+tcping www.example.com 443 -D              # add timestamps
+tcping www.example.com 443 -r 5            # re-resolve DNS after 5 failures
 ```
 
-And the output formats it can produce, instead of the default colored one:
+Output formats:
 
 ```bash
-tcping www.example.com 443 -j              # JSON, add --pretty to prettify it
-tcping www.example.com 443 --no-color      # plain, no ANSI colors
+tcping www.example.com 443 -j              # JSON (add --pretty to format)
+tcping www.example.com 443 --no-color      # plain text
 tcping www.example.com 443 --csv out.csv   # CSV file
 tcping www.example.com 443 --sqlite out.db # sqlite3 database
 ```
 
-The Docker image takes the same targets and flags:
+With Docker:
 
 ```bash
 docker run -it pouriyajamshidi/tcping:latest example.com 443
-# Or, from the GitHub container registry
-docker run -it ghcr.io/pouriyajamshidi/tcping:latest example.com:443
 ```
 
 > [!TIP]
-> Press the `Enter` key while the program is running to see the summary of all probes without stopping the program, as shown in the [demos](#demos) section.
+> Press `Enter` while tcping is running to print the current stats without stopping.
 
-Like `ping`, **tcping** exits with `1` when no probe succeeded and with `0` when at least one did, so a script can check a target with `tcping -c 1 www.example.com 443 && echo up`.
+Like `ping`, **tcping** exits `0` if at least one probe succeeded and `1` if none did, so you can use it in scripts: `tcping -c 1 www.example.com 443 && echo up`.
 
-> [!NOTE]
-> Check the **available flags** [here](#flags) for a more advanced usage.
+### HTTP(S)
 
-### Probing over HTTP(S)
-
-Give a URL instead of a host and a port and tcping probes it over HTTP(S),
-reporting the status code and how long the server took to answer. The body
-is not downloaded, so a big page does not slow the probe down:
+Pass a URL to probe over HTTP(S). By default tcping reads only the response headers, not the body, and uses port `80` or `443` unless you specify another:
 
 ```bash
 tcping https://www.example.com/health
-```
-
-The port comes from the scheme, `80` or `443`, unless the URL carries its own
-or you pass one after it:
-
-```bash
 tcping http://www.example.com:8080/health
-# Same thing
-tcping http://www.example.com/health 8080
+tcping https://www.example.com/health -v            # HTTP/TLS details and timings
+tcping https://self-signed.example.com --insecure   # skip certificate checks
+tcping https://www.example.com --full-page -v       # time the full page download
 ```
 
-`-v` shows everything a probe collected: the HTTP version, the TLS version and
-cipher, how many days are left on the certificate and the connect, TLS
-handshake and first-byte timings. `--insecure` skips the certificate check,
-which is what you want against a self-signed or an expired one:
+### Proxies
+
+Use `--proxy` to send TCP and HTTP(S) probes through an `http://`, `https://`, `socks5://` or `socks5h://` proxy. Proxy environment variables (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`) are ignored.
 
 ```bash
-tcping https://www.example.com/health -v
-tcping https://self-signed.example.com --insecure
-```
-
-`--full-page` downloads the whole page instead, so the time covers the full
-download. `-v` then also shows how long the download took and how big the page
-was. Only the page itself is fetched, not the images, scripts and styles it
-links to, and a big page may need a longer `-t`:
-
-```bash
-tcping https://www.example.com --full-page -v
-```
-
-### Probing through a proxy
-
-`--proxy` sends TCP and HTTP(S) probes through a proxy. `http://`, `https://`,
-`socks5://` and `socks5h://` proxies work, with or without a login in the URL.
-tcping does not read the `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` environment
-variables, so a probe only goes through a proxy when you ask for one:
-
-```bash
-# An HTTP proxy
 tcping https://www.example.com --proxy http://proxy.example.com:3128
-tcping https://www.example.com --proxy http://user:password@proxy.example.com:3128
-
-# An HTTP proxy that tcping talks to over TLS
-tcping https://www.example.com --proxy https://proxy.example.com
-tcping https://www.example.com --proxy https://user:password@proxy.example.com
-
-# A SOCKS5 proxy
-tcping db.example.com 5432 --proxy socks5://127.0.0.1:1080
 tcping db.example.com 5432 --proxy socks5://user:password@127.0.0.1:1080
-
-# socks5h:// works the same as socks5://
-tcping db.example.com 5432 --proxy socks5h://127.0.0.1:1080
-tcping db.example.com 5432 --proxy socks5h://user:password@127.0.0.1:1080
 ```
 
-A proxy URL without a port gets `80` for `http://`, `443` for `https://` and
-`1080` for `socks5://` and `socks5h://`. A proxy that needs no login still
-works when the URL has one. Characters such as `/`, `?`, `#` and `%` in the
-login must be percent-encoded, e.g. `pa/ss` becomes `pa%2Fss`.
+You can also open a quick SOCKS5 proxy over SSH with `ssh -D 1080 bastion.example.com`.
 
-A TCP probe asks the proxy to connect to the target, and succeeds when the
-proxy says it did. Its time covers the way to the proxy and the proxy's own way
-to the target. Many HTTP proxies only allow connections to port `443`, so a
-probe to another port can fail while the target is up. For a SOCKS5 proxy into
-a network you can SSH into, `ssh -D 1080 bastion.example.com` opens one on
-`127.0.0.1:1080`.
+The proxy resolves the target's hostname itself, so `-r` and `--resolve-every-probe` do not apply, while `-4`, `-6`, `--dns-server`, and `--insecure` apply to the proxy connection. UDP probes do not use proxies.
 
-The proxy connects to the target's hostname on its own, so the source address,
-and the connect time of an HTTP(S) probe, are those of the connection to the
-proxy, and the first line of the run names it. tcping does not look the
-hostname up itself, so the output shows no address for it, and `-r` and
-`--resolve-every-probe` do not work with a proxy. `-4`, `-6` and
-`--dns-server` apply to the proxy's own hostname instead, and `--insecure`
-skips the check of an `https://` proxy's certificate too. UDP probes do not go
-through a proxy. A proxy set in a PAC file has to be given by hand, as tcping
-does not read PAC files.
+### UDP
 
-### Probing over UDP
+Because UDP has no handshake, a probe only succeeds if the other side replies. Run `--udp-server` on the target machine to echo probes back:
 
 ```bash
-tcping udp://127.0.0.1 53
+# on the target machine
+tcping --udp-server 0.0.0.0 9999
+
+# on the probing machine
+tcping udp://target.example.com 9999 -v
 ```
 
-UDP has no handshake, so a probe only succeeds when the other end answers it.
-To get an answer, run tcping as a UDP server on the other end, which echoes
-every datagram back to its sender:
+With `-v`, each reply prints its probe number so you can spot dropped packets. Refused ports report `port unreachable` on Linux, macOS, and BSD (on Windows, Go suppresses that error, so refused probes time out instead).
+
+### Streaming JSON to a server
+
+Pass `--json-url` to `POST` every JSON event to an HTTP endpoint as it happens (no need to also pass `-j`). Run `--json-server` on the collecting machine if you want a built-in receiver that prints events to `stdout`:
 
 ```bash
-# on the machine being probed:
-tcping --udp-server 127.0.0.1 9999
-# on the machine probing it:
-tcping udp://127.0.0.1 9999
-```
+# on the collecting machine
+tcping --json-server 0.0.0.0 8000 > events.jsonl
 
-> [!NOTE]
-> A UDP probe that is refused reports `port unreachable`, which means
-> something is blocking us. A probe that gets no answer at all is reported as
-> a failure too, but it cannot tell an open port that stays quiet from a
-> packet that was dropped on the way.
->
-> On Windows a refused probe always shows as no answer. Go turns off the
-> "port unreachable" errors on Windows UDP sockets, so tcping never sees them.
-
-Every UDP probe sends its own number as the payload, which the server echoes
-back. Adding `-v` shows that number on each line, so a lost probe can be named:
-
-```text
-Reply from 127.0.0.1 on port 9999 UDP_conn=4 time=1.276 ms
-    server echoed back probe 4
-```
-
-### Streaming the JSON output to a server
-
-The `JSON` output does not have to be printed. Give `--json-url` an address and
-every event is `POST`ed there as it happens, one event per request, so a machine
-that is probing can report to a machine that is collecting:
-
-```bash
-tcping www.example.com 443 --json-url http://localhost:8000/tcping
-```
-
-The events and their fields are exactly the ones `-j` prints, so anything that
-already reads the piped output reads these too. Every streamed event also
-names the machine that sent it in its `source` field, which defaults to that
-machine's hostname, so a collector taking events from several of them can tell
-whose run it is looking at. Use `--source-label` to name them yourself:
-
-```bash
+# on the probing machine
 tcping www.example.com 443 --json-url http://collector:8000/tcping --source-label brussels
 ```
 
-tcping can be the receiving side as well, the same way `--udp-server` answers
-UDP probes. `--json-server` does not probe: it listens on the given host and
-port and prints every event posted to it, on any path, so the machine
-collecting needs nothing installed either:
+If the collector is down or returns a 5xx/429, tcping keeps probing and buffers up to `10,000` unsent events by default (change with `--max-unsent`).
+
+### Metrics (OTLP and InfluxDB)
+
+Send probes and periodic stats as metrics to Prometheus, Grafana Alloy, the OpenTelemetry Collector, or InfluxDB:
 
 ```bash
-# on the machine collecting:
-tcping --json-server 0.0.0.0 8000
-
-# on the machine probing it:
-tcping www.example.com 443 --json-url http://collector:8000/tcping
-```
-
-The events go to its standard output and everything else to standard error, so
-`tcping --json-server 0.0.0.0 8000 > events.jsonl` leaves a file of nothing but
-events, and anything that is not `JSON` is refused rather than printed.
-
-Any server that accepts a `POST` with a `JSON` body works just as well, e.g.:
-
-```python
-from fastapi import FastAPI
-
-app = FastAPI()
-
-
-@app.post("/tcping")
-async def tcping(event: dict) -> None:
-    print(event)
-```
-
-All the events of a run go over one connection, which is kept open between
-probes rather than dialed again for each one. A server that is down or unhappy
-does not stop the probing: tcping reports every failed send, keeps up to
-10,000 waiting events to try again when the server cannot be reached or returns
-a 5xx or 429, and drops the oldest (reporting how many) if the buffer fills up.
-`--max-unsent` changes how many it keeps.
-
-### Sending the results over OTLP or to InfluxDB
-
-Instead of printing each probe, tcping can send it as a metric, which turns a
-run into a graph and lets several machines watch the same target. Over OTLP,
-to anything that accepts it, such as [Prometheus](https://prometheus.io/)
-started with `--web.enable-otlp-receiver`:
-
-```bash
+# OTLP to Prometheus (started with --web.enable-otlp-receiver)
 tcping www.example.com 443 --otlp http://localhost:9090/api/v1/otlp
-```
 
-Or [Grafana Alloy](https://grafana.com/docs/alloy/latest/) and the
-OpenTelemetry Collector, which can forward it on to several places:
+# OTLP to Alloy / OpenTelemetry Collector (with an optional auth header)
+export OTLP_HEADER="Authorization: Bearer your-api-token" &&
+  tcping www.example.com 443 --otlp http://localhost:4318 --source-label brussels
 
-```bash
-tcping www.example.com 443 --otlp http://localhost:4318
-```
-
-Hosted backends want a token, each in a header of its own. Give the whole
-header with `--otlp-header`, or in the `OTLP_HEADER` environment variable to keep
-it out of your shell history:
-
-```bash
-export OTLP_HEADER="Authorization: Bearer your-api-token" && \
-  tcping www.example.com 443 --otlp https://otlp.example.com
-```
-
-Or straight to an [InfluxDB](https://www.influxdata.com/) v2 or v3 server as
-line protocol:
-
-```bash
-export INFLUXDB_TOKEN=your-api-token && \
+# InfluxDB v2 or v3
+export INFLUXDB_TOKEN=your-api-token &&
   tcping www.example.com 443 --influxdb http://localhost:8086 --influxdb-org home --influxdb-bucket tcping
 ```
 
-Every probe carries its round trip time, whether it succeeded, the address the
-target resolved to and the counters, along with the HTTP or UDP details when
-the target is one of those. The whole statistics block you would normally see
-on exit is sent every 10 seconds on top of that, so a run that nobody is
-watching still reports it. Use `--stats-interval` to change that interval.
-
-Each machine names itself in the metrics with the `source` label, which
-defaults to its hostname, so several machines probing the same target land in
-their own series instead of on top of each other. Use `--source-label` to name
-them yourself:
-
-```bash
-tcping www.example.com 443 --otlp http://localhost:4318 --source-label brussels
-```
-
-Everything that gets sent, how to query it, and ready made Prometheus, Alloy,
-OpenTelemetry Collector and InfluxDB stacks, with Grafana and tcping, that you
-can start in one command to try this without setting a server up first, are in
-[docs/observability](docs/observability/README.md).
+Each machine identifies itself with the `source` label (defaults to its hostname, or set `--source-label`). See [docs/observability](docs/observability/README.md) for all metric names, queries, and ready-to-run Grafana stacks.
 
 ---
 
 ## Flags
 
-Flags can be given before or after the target, and with either one or two
-dashes, so `-c 5` and `--c 5` are the same flag.
+Flags can go before or after the target, with one or two dashes (`-c 5` and `--c 5` are the same). Run `tcping -h` for the full help text.
 
 ### General
 
-| Flag        | Default | Description                       |
-| ----------- | ------- | --------------------------------- |
-| `-h`        |         | Show the available flags and exit |
-| `--version` |         | Show the version and exit         |
-| `-u`        |         | Check for updates and exit        |
+| Flag                    | Default | Description                                        |
+| ----------------------- | ------- | -------------------------------------------------- |
+| `-h`                    |         | Show help and exit                                 |
+| `--version`             |         | Show version and exit                              |
+| `-u`                    |         | Check for updates and exit                         |
+| `--completions <shell>` |         | Print completions (`bash`, `zsh`, `fish`, `powershell`) |
 
 ### Probing
 
-| Flag            | Default  | Description                                                                                                                                                                    |
-| --------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `-c <n>`        | no limit | Stop after `<n>` probes, regardless of the result                                                                                                                              |
-| `-i <seconds>`  | `1`      | Interval between probes. Real number allowed, e.g. `-i 0.5`                                                                                                                    |
-| `-t <seconds>`  | `1`      | Time to wait for a response, in seconds. Real number allowed. `0` means infinite timeout. HTTP(S) targets wait `3` seconds unless `-t` is given                                |
-| `-4`            |          | Only use IPv4 addresses                                                                                                                                                        |
-| `-6`            |          | Only use IPv6 addresses                                                                                                                                                        |
-| `-I <name\|IP>` |          | Interface name or IP address to send the probes and the DNS lookups from                                                                                                       |
-| `--proxy <URL>` |          | Send TCP and `HTTP(S)` probes through a proxy, e.g. `--proxy http://proxy.example.com:3128` or `--proxy socks5://user:password@127.0.0.1:1080`. The `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` environment variables are not used |
+| Flag            | Default          | Description                                                           |
+| --------------- | ---------------- | --------------------------------------------------------------------- |
+| `-c <n>`        | no limit         | Stop after `<n>` probes                                               |
+| `-i <seconds>`  | `1`              | Interval between probes (decimals allowed, e.g. `0.5`)                |
+| `-t <seconds>`  | `1` (`3` HTTP/S) | Timeout per probe (`0` for infinite)                                  |
+| `-4`            |                  | Force IPv4                                                            |
+| `-6`            |                  | Force IPv6                                                            |
+| `-I <name\|IP>` |                  | Source interface name or IP address for probes and DNS                |
+| `--proxy <URL>` |                  | Proxy URL for TCP and HTTP(S) (`http`, `https`, `socks5`, `socks5h`)  |
 
 > [!TIP]
-> Without the `-4` and `-6` flags, tcping picks an address at random from the family this machine can reach first, so a machine without IPv6 never probes an IPv6 address. With `-I`, the family of the interface's address wins.
+> Without `-4` or `-6`, tcping picks a reachable address family automatically. With `-I`, the interface's address family wins.
 
 ### Name resolution
 
-| Flag                      | Default     | Description                                                                                                                                                       |
-| ------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-r <n>`                  | never       | Retry resolving the target's hostname after `<n>` failed probes, e.g. `-r 10`                                                                                     |
-| `--resolve-every-probe`   |             | Resolve the target's hostname before every single probe instead of only at startup. Takes precedence over `-r` and has no effect when the target is an IP address |
-| `--dns-server <IP>`       | system-wide | Custom DNS server to use. An IP and port combination is allowed, e.g. `--dns-server 1.1.1.1:53`                                                                   |
-| `--dns-timeout <seconds>` | `2`         | Time to wait for a DNS response, in seconds. Real number allowed. `0` means infinite timeout                                                                      |
+| Flag                      | Default | Description                                                 |
+| ------------------------- | ------- | ----------------------------------------------------------- |
+| `-r <n>`                  | never   | Re-resolve hostname after `<n>` consecutive failures        |
+| `--resolve-every-probe`   |         | Resolve hostname before every probe (overrides `-r`)        |
+| `--dns-server <IP>`       | system  | Custom DNS server (`IP` or `IP:port`, e.g. `1.1.1.1:53`)    |
+| `--dns-timeout <seconds>` | `2`     | DNS lookup timeout (`0` for infinite)                       |
 
 ### Terminal output
 
-| Flag                    | Default | Description                                                                                                                                                                                                                                                                                                               |
-| ----------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-D`                    |         | Show a timestamp for each probe                                                                                                                                                                                                                                                                                           |
-| `--no-color`            |         | Do not colorize the output                                                                                                                                                                                                                                                                                                |
-| `--show-source-address` |         | Show the source IP address and port used for the probes                                                                                                                                                                                                                                                                   |
-| `--failures-only`       |         | Only show the failed probes. The successful ones are still counted                                                                                                                                                                                                                                                        |
-| `--no-stats`            |         | Do not show the statistics when the program exits. Pressing the **Enter** key still shows them. No effect when the output goes elsewhere than the terminal                                                                                                                                                                |
-| `-v`                    |         | Show everything an HTTP(S) probe collected: the HTTP version, the TLS version and cipher, the certificate expiry and the connect, TLS and first-byte timings. For a UDP target, shows the probe's number and whether the reply carried it back, so a lost probe can be told apart from the rest. No effect on TCP targets |
+| Flag                    | Default | Description                                                          |
+| ----------------------- | ------- | -------------------------------------------------------------------- |
+| `-D`                    |         | Show a timestamp on each probe                                       |
+| `--no-color`            |         | Disable colored output                                               |
+| `--show-source-address` |         | Show the source IP and port used for each probe                      |
+| `--failures-only`       |         | Print only failed probes (successes are still counted)               |
+| `--no-stats`            |         | Skip summary stats on exit (`Enter` still shows them)                |
+| `-v`                    |         | Show extra details for HTTP(S) (TLS, timings) and UDP (probe number) |
 
-### File and machine-readable output
+### File and JSON output
 
-| Flag                 | Default | Description                                                                                                                                                                                                 |
-| -------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-j`                 |         | Output in `JSON` format                                                                                                                                                                                     |
-| `--pretty`           |         | Prettify the `JSON` output. No effect without `-j` or `--json-url`                                                                                                                                                          |
-| `--json-url <URL>`   |         | Send the `JSON` output to an HTTP server instead of printing it, one `POST` per event, e.g. `--json-url http://localhost:8000/tcping`. Turns on `JSON` output on its own, so `-j` is not needed             |
-| `--json-server`      |         | Do not probe. Listen on the given host and port and print every `JSON` event posted to it, so a tcping using `--json-url` elsewhere has somewhere to send its run, e.g. `tcping --json-server 0.0.0.0 8000` |
-| `--csv <file>`       |         | Store the output in a `CSV` file. The statistics go to the same name with a `_stats` suffix                                                                                                                 |
-| `--csv-no-timestamp` |         | Use the `--csv` filename as it is, without a date/time suffix, so repeated runs overwrite the same file                                                                                                     |
-| `--sqlite <file>`    |         | Store the output in a sqlite3 database, e.g. `--sqlite /tmp/tcping.db`. Not available on Windows                                                                                                            |
+| Flag                 | Default | Description                                                 |
+| -------------------- | ------- | ----------------------------------------------------------- |
+| `-j`                 |         | Output as JSON                                              |
+| `--pretty`           |         | Pretty-print JSON (requires `-j` or `--json-url`)           |
+| `--json-url <URL>`   |         | `POST` each JSON event to an HTTP server                    |
+| `--json-server`      |         | Listen and print incoming `--json-url` events (no probing)  |
+| `--csv <file>`       |         | Save probes to CSV (stats get a `_stats` suffix)            |
+| `--csv-no-timestamp` |         | Omit date/time suffix from `--csv` filename                 |
+| `--sqlite <file>`    |         | Save output to a sqlite3 database (not available on Windows)|
 
 ### Metrics
 
-| Flag                         | Default  | Description                                                                                                                                                                                                                                                                              |
-| ---------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--otlp <URL>`               |          | Send the results to an OTLP HTTP endpoint, such as [Grafana Alloy](https://grafana.com/docs/alloy/latest/) or the OpenTelemetry Collector, as metrics instead of printing them, e.g. `--otlp http://localhost:4318`                                                                      |
-| `--otlp-header <header>`     |          | Extra HTTP header to send to the `--otlp` endpoint, as `"Name: value"`, e.g. `"Authorization: Bearer <token>"`. Can also be given in the `OTLP_HEADER` environment variable, which keeps it out of your shell history                                                                    |
-| `--influxdb <URL>`           |          | Write the results to an [InfluxDB](https://www.influxdata.com/) v2 or v3 server as line protocol instead of printing them, e.g. `--influxdb http://localhost:8086`                                                                                                                       |
-| `--influxdb-org <org>`       |          | InfluxDB organization to write to. Required with `--influxdb`                                                                                                                                                                                                                            |
-| `--influxdb-bucket <bucket>` |          | InfluxDB bucket to write to. Required with `--influxdb`                                                                                                                                                                                                                                  |
-| `--influxdb-token <token>`   |          | InfluxDB API token. Required with `--influxdb`. Can also be given in the `INFLUXDB_TOKEN` environment variable, which keeps it out of your shell history                                                                                                                                 |
-| `--stats-interval <seconds>` | `10`     | How often to send the statistics to the OTLP endpoint or InfluxDB. No effect without `--otlp` or `--influxdb`                                                                                                                                                                            |
-| `--send-interval <seconds>`  | `5`      | How often to send the results to the OTLP endpoint or InfluxDB. Everything since the last send goes out together. No effect without `--otlp` or `--influxdb`                                                                                                                             |
-| `--max-unsent <n>`           | `10000`  | How many results to keep while the server they are sent to is down. Past that the oldest are dropped. A probe is about one result, or 4 and more over OTLP. Each 10,000 take about 5 MB of memory. No effect without `--json-url`, `--otlp` or `--influxdb`                              |
-| `--source-label <name>`      | hostname | Name this machine in the `JSON` events and in the metrics sent over OTLP or to InfluxDB, so that several machines probing the same target can be told apart. Results that are sent elsewhere carry the hostname when this is not given; output that stays on the machine carries nothing |
+| Flag                         | Default  | Description                                                                   |
+| ---------------------------- | -------- | ----------------------------------------------------------------------------- |
+| `--otlp <URL>`               |          | Send metrics to an OTLP HTTP endpoint                                         |
+| `--otlp-header <header>`     |          | Extra OTLP header as `"Name: value"` (or set `OTLP_HEADER`)                   |
+| `--influxdb <URL>`           |          | Write metrics to an InfluxDB v2 or v3 server                                  |
+| `--influxdb-org <org>`       |          | InfluxDB organization (required with `--influxdb`)                            |
+| `--influxdb-bucket <bucket>` |          | InfluxDB bucket (required with `--influxdb`)                                  |
+| `--influxdb-token <token>`   |          | InfluxDB API token (required with `--influxdb`; or set `INFLUXDB_TOKEN`)      |
+| `--stats-interval <seconds>` | `10`     | How often to send summary stats to OTLP or InfluxDB                           |
+| `--send-interval <seconds>`  | `5`      | How often to flush buffered metrics to OTLP or InfluxDB                       |
+| `--max-unsent <n>`           | `10000`  | Max buffered results when the remote server is down (`--json-url`/OTLP/Influx)|
+| `--source-label <name>`      | hostname | Machine name attached to JSON events and remote metrics                       |
 
 ### HTTP(S) and UDP
 
-| Flag           | Default | Description                                                                                                                                         |
-| -------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--insecure`   |         | Do not verify the server certificate when probing an `https://` target, nor the certificate of an `https://` proxy. Useful for self-signed or expired certificates |
-| `--full-page`  |         | Download the whole page of an `http(s)://` target, so the time covers the full download. The files the page links to are not fetched                |
-| `--udp-server` |         | Do not probe. Listen on the given host and port and echo every UDP datagram back to its sender, so a UDP probe pointed at this machine gets a reply |
+| Flag           | Default | Description                                                        |
+| -------------- | ------- | ------------------------------------------------------------------ |
+| `--insecure`   |         | Skip TLS certificate checks for `https://` targets and proxies     |
+| `--full-page`  |         | Download the full HTTP(S) response body (linked assets not fetched)|
+| `--udp-server` |         | Listen and echo UDP datagrams back (no probing)                    |
 
 ---
 
 ## Contributing
 
-Pull requests are welcome to solve bugs, add new features and to help with the
-open issues that can be found [here](https://github.com/pouriyajamshidi/tcping/issues).
-Current number of open issues: ![GitHub issues](https://img.shields.io/github/issues/pouriyajamshidi/tcping.svg).
+Pull requests and bug reports are welcome! Open issues: ![GitHub issues](https://img.shields.io/github/issues/pouriyajamshidi/tcping.svg).
 
-1. Pick any issue that you feel comfortable with.
-1. Fork the repository.
-1. Create a branch.
-1. Commit your work.
-1. Add tests.
-1. Run `make check` and ensure it passes.
-1. Create a pull request
-
-Please make sure that your pull request **only covers one specific issue/feature** and doesn't handle two or more issues. This makes it simpler for us to review your pull request and helps keeping a clean git history.
-
-Unless you are fixing a really tiny issue, please first communicate your
-intention on an **issue** before starting your work.
-
-To try your changes against a bad network, `tools/netcond.sh` can add latency,
-drop a share of the packets or block one destination outright, and undo
-everything it added afterwards:
-
-```bash
-sudo ./tools/netcond.sh delay 1.1.1.1 800ms 200ms 30
-sudo ./tools/netcond.sh loss 1.1.1.1 40
-sudo ./tools/netcond.sh clear
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to run checks, test against simulated packet loss/latency, and open a pull request.
 
 ## Help The Project
 
-If tcping is useful for you, consider sharing it with your network to extend its reach and help other people to also benefit from it.
-
-Furthermore, you can support the project using the links below:
+If tcping is useful to you, consider sharing it or supporting the project:
 
 - Buy me a coffee: [![Buy Me A Coffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/pouriyajamshidi)
 - GitHub Sponsors: [![Sponsor](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86)](https://github.com/sponsors/pouriyajamshidi)
