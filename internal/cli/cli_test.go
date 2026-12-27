@@ -181,6 +181,40 @@ func TestProcessUserInputRejectsBadTargets(t *testing.T) {
 	}
 }
 
+func TestProcessUserInputRejectsBadFlags(t *testing.T) {
+	tests := []struct {
+		args string
+		want string
+	}{
+		{args: "-c -4 example.com 443", want: "-c option requires a value"},
+		{args: "-t -1 example.com 443", want: "timeout should be 0 or more seconds"},
+		{args: "-4 -6 example.com 443", want: "only one IP version can be specified"},
+	}
+
+	if args := os.Getenv(subprocessCase); args != "" {
+		os.Args = append([]string{"tcping"}, strings.Fields(args)...)
+		ProcessUserInput()
+		t.Fatalf("ProcessUserInput returned instead of exiting for %q", args)
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.args, func(t *testing.T) {
+			out, errOut, code := runCase(t, "TestProcessUserInputRejectsBadFlags", tt.args)
+			if code != 1 {
+				t.Errorf("exited with %d, want 1. Output:\n%s%s", code, out, errOut)
+			}
+
+			if !strings.Contains(errOut, tt.want) {
+				t.Errorf("stderr = %q, want substring %q", errOut, tt.want)
+			}
+
+			if out != "" {
+				t.Errorf("wrote to stdout, want nothing there:\n%s", out)
+			}
+		})
+	}
+}
+
 func TestProxyForFlag(t *testing.T) {
 	tests := []struct {
 		name      string

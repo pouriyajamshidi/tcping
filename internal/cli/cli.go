@@ -86,7 +86,10 @@ func ProcessUserInput() (config.Config, printers.Config) {
 		}
 	}
 
-	permuteArgs(os.Args[1:])
+	if err := permuteArgs(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		usage()
+	}
 
 	flag.Parse()
 
@@ -102,7 +105,10 @@ func ProcessUserInput() (config.Config, printers.Config) {
 		printCompletions(f.completionsShell)
 	}
 
-	f.validate()
+	if err := f.validate(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 
 	// The target says which protocol to speak: an http(s):// URL selects an
 	// HTTP probe, udp:// selects a UDP probe, and tcp:// or no scheme selects

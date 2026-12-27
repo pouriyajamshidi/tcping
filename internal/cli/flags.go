@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -33,6 +34,25 @@ func flagsRequiringValue() map[string]bool {
 	return flagsWithValues
 }
 
+// isKnownFlag reports whether arg names a registered flag or a help flag.
+// Used by permuteArgs so negative values like -1 stay as flag values while a
+// missing value followed by another flag like "-c -4" is still rejected.
+func isKnownFlag(arg string) bool {
+	if !strings.HasPrefix(arg, "-") {
+		return false
+	}
+
+	name := strings.TrimPrefix(arg, "-")
+	name = strings.TrimPrefix(name, "-")
+	name, _, _ = strings.Cut(name, "=")
+
+	if name == "h" || name == "help" {
+		return true
+	}
+
+	return flag.Lookup(name) != nil
+}
+
 // permuteArgs moves the flags in args ahead of everything else, so that
 // `tcping example.com 443 -4 -c 5` works as well as `tcping -4 -c 5
 // example.com 443`. Go's flag package stops looking for flags at the first
@@ -40,7 +60,7 @@ func flagsRequiringValue() map[string]bool {
 // ignored.
 //
 // In memory of Takaya, you will be missed my friend.
-func permuteArgs(args []string) {
+func permuteArgs(args []string) error {
 	flagsWithValues := flagsRequiringValue()
 
 	flagArgs := make([]string, 0, len(args))
@@ -57,9 +77,8 @@ func permuteArgs(args []string) {
 		option := strings.TrimLeft(arg, "-")
 
 		if flagsWithValues[option] {
-			if i+1 >= len(args) || strings.HasPrefix(args[i+1], "-") {
-				fmt.Fprintf(os.Stderr, "-%s option requires a value\n", option)
-				usage()
+			if i+1 >= len(args) || isKnownFlag(args[i+1]) {
+				return fmt.Errorf("-%s option requires a value", option)
 			}
 
 			flagArgs = append(flagArgs, arg, args[i+1])
@@ -73,6 +92,7 @@ func permuteArgs(args []string) {
 	}
 
 	copy(args, append(flagArgs, nonFlagArgs...))
+	return nil
 }
 
 // flags holds the raw values flag.Parse fills in, before they are turned
@@ -388,24 +408,20 @@ func secondsToDuration(seconds float64) time.Duration {
 	return time.Duration(seconds * float64(time.Second))
 }
 
-// validate rejects flag combinations that do not make sense. It exits the
-// program instead of returning, like the rest of the input handling.
-func (f *flags) validate() {
+// validate rejects flag combinations and values that do not make sense.
+func (f *flags) validate() error {
 	if f.useIPv4 && f.useIPv6 {
-		fmt.Fprintln(os.Stderr, "Only one IP version can be specified")
-		usage()
+		return errors.New("only one IP version can be specified")
 	}
 
 	if f.prettyJSON && !f.outputJSON && f.jsonURL == "" {
-		fmt.Fprintln(os.Stderr, "--pretty has no effect without -j or --json-url")
-		usage()
+		return errors.New("--pretty has no effect without -j or --json-url")
 	}
 
 	// The file and metric printers always write their final record, so
 	// there are no statistics to omit.
 	if f.omitStatistics && (f.SQLitePath != "" || f.CSVPath != "" || f.otlpURL != "" || f.influxDBURL != "") {
-		fmt.Fprintln(os.Stderr, "--no-stats has no effect when the output goes to a file, a database or a metrics endpoint")
-		usage()
+		return errors.New("--no-stats has no effect when the output goes to a file, a database or a metrics endpoint")
 	}
 
 	// Only one printer runs, so a second destination would be left out
@@ -423,68 +439,59 @@ func (f *flags) validate() {
 		}
 	}
 	if destinations > 1 {
-		fmt.Fprintln(os.Stderr, "Only one of -j/--json-url, --sqlite, --csv, --otlp and --influxdb can be used")
-		usage()
+		return errors.New("only one of -j/--json-url, --sqlite, --csv, --otlp and --influxdb can be used")
 	}
 
 	// Both of them take over the target as the address to listen on, so
 	// only one of them can have it.
 	if f.udpServer && f.jsonServer {
-		fmt.Fprintln(os.Stderr, "Only one of --udp-server and --json-server can be used")
-		usage()
+		return errors.New("only one of --udp-server and --json-server can be used")
 	}
 
 	// Neither of them probes, so there is nothing to send through a proxy.
 	if f.proxy != "" && (f.udpServer || f.jsonServer) {
-		fmt.Fprintln(os.Stderr, "--proxy has no effect with --udp-server or --json-server")
-		usage()
+		return errors.New("--proxy has no effect with --udp-server or --json-server")
 	}
 
 	// The proxy looks the hostname up, so there is nothing for us to look up
 	// again.
 	if f.proxy != "" && f.retryHostnameResolveAfterNFailures > 0 {
-		fmt.Fprintln(os.Stderr, "-r does not work with --proxy, as the proxy looks the hostname up")
-		usage()
+		return errors.New("-r does not work with --proxy, as the proxy looks the hostname up")
 	}
 
 	if f.proxy != "" && f.resolveEveryProbe {
-		fmt.Fprintln(os.Stderr, "--resolve-every-probe does not work with --proxy, as the proxy looks the hostname up")
-		usage()
+		return errors.New("--resolve-every-probe does not work with --proxy, as the proxy looks the hostname up")
 	}
 
 	// Probing is driven by a time.Ticker, which panics on a zero or
 	// negative interval.
 	if secondsToDuration(f.intervalBetweenProbes) <= 0 {
-		fmt.Fprintln(os.Stderr, "Interval between probes should be more than 0 seconds")
-		os.Exit(1)
+		return errors.New("interval between probes should be more than 0 seconds")
 	}
 
 	if (f.otlpURL != "" || f.influxDBURL != "") && secondsToDuration(f.statsInterval) <= 0 {
-		fmt.Fprintln(os.Stderr, "Statistics interval should be more than 0 seconds")
-		os.Exit(1)
+		return errors.New("statistics interval should be more than 0 seconds")
 	}
 
 	if (f.otlpURL != "" || f.influxDBURL != "") && secondsToDuration(f.sendInterval) <= 0 {
-		fmt.Fprintln(os.Stderr, "Send interval should be more than 0 seconds")
-		os.Exit(1)
+		return errors.New("send interval should be more than 0 seconds")
 	}
 
 	if (f.jsonURL != "" || f.otlpURL != "" || f.influxDBURL != "") && f.maxUnsent <= 0 {
-		fmt.Fprintln(os.Stderr, "The number of unsent results to keep should be more than 0")
-		os.Exit(1)
+		return errors.New("the number of unsent results to keep should be more than 0")
 	}
 
 	// A negative timeout is a deadline that has already passed, so every
 	// probe or lookup would fail before it was even sent.
 	if f.timeout < 0 {
-		fmt.Fprintln(os.Stderr, "Timeout should be 0 or more seconds")
-		os.Exit(1)
+		return errors.New("timeout should be 0 or more seconds")
 	}
 
 	if f.dnsTimeout < 0 {
-		fmt.Fprintln(os.Stderr, "DNS timeout should be 0 or more seconds")
-		os.Exit(1)
+		return errors.New("DNS timeout should be 0 or more seconds")
 	}
+
+	return nil
 }
 
 // newPrinterConfig collects everything the printers need out of the flags.

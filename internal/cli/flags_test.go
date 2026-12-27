@@ -2,7 +2,6 @@ package cli
 
 import (
 	"flag"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -10,42 +9,29 @@ import (
 )
 
 func TestFlagsRequiringValue(t *testing.T) {
-	oldCommandLine := flag.CommandLine
-	defer func() {
-		flag.CommandLine = oldCommandLine
-	}()
-
-	flag.CommandLine = flag.NewFlagSet("test", flag.ContinueOnError)
-
-	flag.Uint("c", 0, "")
-	flag.Float64("t", 0, "")
-	flag.Uint("r", 0, "")
-	flag.Float64("i", 0, "")
-	flag.Int("I", 0, "")
-	flag.String("dns-server", "", "")
-	flag.String("csv", "", "")
-	flag.String("sqlite", "", "")
-
-	flag.Bool("4", false, "")
-	flag.Bool("6", false, "")
-	flag.Bool("D", false, "")
-	flag.Bool("j", false, "")
-	flag.Bool("pretty", false, "")
-	flag.Bool("non-interactive", false, "")
-	flag.Bool("no-color", false, "")
-	flag.Bool("v", false, "")
-	flag.Bool("u", false, "")
+	useTestFlagSet(t)
 
 	fv := flagsRequiringValue()
 
-	wantValue := []string{"c", "t", "r", "i", "I", "dns-server", "csv", "sqlite"}
+	wantValue := []string{
+		"c", "i", "t", "r", "dns-server", "dns-timeout", "I", "proxy",
+		"json-url", "csv", "otlp", "otlp-header",
+		"influxdb", "influxdb-org", "influxdb-bucket", "influxdb-token",
+		"stats-interval", "send-interval", "max-unsent", "source-label",
+		"sqlite", "completions",
+	}
 	for _, name := range wantValue {
 		if !fv[name] {
 			t.Errorf("expected %q to require a value", name)
 		}
 	}
 
-	wantBool := []string{"4", "6", "D", "j", "pretty", "non-interactive", "no-color", "v", "u"}
+	wantBool := []string{
+		"4", "6", "D", "resolve-every-probe", "show-source-address",
+		"failures-only", "no-stats", "v", "insecure", "full-page",
+		"udp-server", "json-server", "no-color", "j", "pretty",
+		"csv-no-timestamp", "version", "u",
+	}
 	for _, name := range wantBool {
 		if fv[name] {
 			t.Errorf("expected %q to be a bool flag", name)
@@ -125,9 +111,9 @@ func TestSecondsToDuration(t *testing.T) {
 	}
 }
 
-// useTestFlagSet swaps flag.CommandLine for a fresh set holding a handful of
-// tcping's real flags, so permuteArgs can tell which of them take a value.
-// The original set is put back when the test ends.
+// useTestFlagSet swaps flag.CommandLine for a fresh set with tcping's flags
+// registered, so permuteArgs can tell which of them take a value. The original
+// set is put back when the test ends.
 func useTestFlagSet(t *testing.T) {
 	t.Helper()
 
@@ -137,17 +123,7 @@ func useTestFlagSet(t *testing.T) {
 	})
 
 	flag.CommandLine = flag.NewFlagSet("test", flag.ContinueOnError)
-
-	flag.Uint("c", 0, "")
-	flag.Float64("i", 0, "")
-	flag.Float64("t", 0, "")
-	flag.String("dns-server", "", "")
-	flag.String("csv", "", "")
-
-	flag.Bool("4", false, "")
-	flag.Bool("6", false, "")
-	flag.Bool("D", false, "")
-	flag.Bool("v", false, "")
+	registerFlags()
 }
 
 func TestPermuteArgs(t *testing.T) {
@@ -226,6 +202,16 @@ func TestPermuteArgs(t *testing.T) {
 			args: []string{"-csv", "out.csv", "example.com", "443"},
 			want: []string{"-csv", "out.csv", "example.com", "443"},
 		},
+		{
+			name: "a negative number is kept as the value of a flag",
+			args: []string{"example.com", "443", "-t", "-1"},
+			want: []string{"-t", "-1", "example.com", "443"},
+		},
+		{
+			name: "negative numbers for long flags are kept as values",
+			args: []string{"example.com", "443", "--dns-timeout", "-1", "--send-interval", "-1", "--max-unsent", "-1"},
+			want: []string{"--dns-timeout", "-1", "--send-interval", "-1", "--max-unsent", "-1", "example.com", "443"},
+		},
 	}
 
 	for _, tt := range tests {
@@ -233,7 +219,9 @@ func TestPermuteArgs(t *testing.T) {
 			useTestFlagSet(t)
 
 			args := slices.Clone(tt.args)
-			permuteArgs(args)
+			if err := permuteArgs(args); err != nil {
+				t.Fatalf("permuteArgs(%q) returned an unexpected error: %v", tt.args, err)
+			}
 
 			if !slices.Equal(args, tt.want) {
 				t.Errorf("permuteArgs(%q) = %q, want %q", tt.args, args, tt.want)
@@ -246,50 +234,46 @@ func TestPermuteArgsRejectsAFlagWithoutItsValue(t *testing.T) {
 	tests := []struct {
 		name string
 		args []string
+		want string
 	}{
 		{
 			name: "nothing follows the flag",
 			args: []string{"example.com", "443", "-c"},
+			want: "-c option requires a value",
 		},
 		{
 			name: "another flag follows it",
 			args: []string{"-c", "-4", "example.com", "443"},
+			want: "-c option requires a value",
+		},
+		{
+			name: "a flag with an inline value follows it",
+			args: []string{"-c", "-t=5", "example.com", "443"},
+			want: "-c option requires a value",
+		},
+		{
+			name: "a help flag follows it",
+			args: []string{"-c", "--help", "example.com", "443"},
+			want: "-c option requires a value",
 		},
 		{
 			name: "a long flag with nothing after it",
 			args: []string{"example.com", "53", "--dns-server"},
+			want: "-dns-server option requires a value",
 		},
-	}
-
-	// The child process runs the one case it was asked for and lets
-	// permuteArgs end the program.
-	if name := os.Getenv(subprocessCase); name != "" {
-		for _, tt := range tests {
-			if tt.name == name {
-				useTestFlagSet(t)
-				permuteArgs(tt.args)
-				t.Fatalf("permuteArgs(%q) returned instead of exiting", tt.args)
-			}
-		}
-		t.Fatalf("unknown case %q", name)
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			out, errOut, code := runCase(t, "TestPermuteArgsRejectsAFlagWithoutItsValue", tt.name)
+			useTestFlagSet(t)
 
-			if code == 0 {
-				t.Errorf("permuteArgs(%q) exited with 0, want a failure. Output:\n%s", tt.args, errOut)
+			err := permuteArgs(slices.Clone(tt.args))
+			if err == nil {
+				t.Fatalf("permuteArgs(%q) returned nil, want an error", tt.args)
 			}
 
-			if !strings.Contains(errOut, "option requires a value") {
-				t.Errorf("permuteArgs(%q) did not say the option requires a value on stderr. Output:\n%s", tt.args, errOut)
-			}
-
-			// The error and the usage text that follows it both belong on
-			// stderr, so nothing should reach stdout.
-			if out != "" {
-				t.Errorf("permuteArgs(%q) wrote to stdout, want it all on stderr:\n%s", tt.args, out)
+			if err.Error() != tt.want {
+				t.Errorf("permuteArgs(%q) error = %q, want %q", tt.args, err.Error(), tt.want)
 			}
 		})
 	}
@@ -304,7 +288,7 @@ func TestValidateRejectsFlagsThatDoNotGoTogether(t *testing.T) {
 		{
 			name:  "both IP versions at once",
 			flags: flags{useIPv4: true, useIPv6: true, intervalBetweenProbes: 1},
-			want:  "Only one IP version can be specified",
+			want:  "only one IP version can be specified",
 		},
 		{
 			name:  "pretty without JSON",
@@ -334,12 +318,17 @@ func TestValidateRejectsFlagsThatDoNotGoTogether(t *testing.T) {
 		{
 			name:  "two output destinations",
 			flags: flags{CSVPath: "out.csv", otlpURL: "http://localhost:4318", statsInterval: 10, intervalBetweenProbes: 1},
-			want:  "Only one of -j/--json-url, --sqlite, --csv, --otlp and --influxdb can be used",
+			want:  "only one of -j/--json-url, --sqlite, --csv, --otlp and --influxdb can be used",
 		},
 		{
 			name:  "JSON output alongside a database",
 			flags: flags{outputJSON: true, SQLitePath: "out.db", intervalBetweenProbes: 1},
-			want:  "Only one of -j/--json-url, --sqlite, --csv, --otlp and --influxdb can be used",
+			want:  "only one of -j/--json-url, --sqlite, --csv, --otlp and --influxdb can be used",
+		},
+		{
+			name:  "UDP server and JSON server at once",
+			flags: flags{udpServer: true, jsonServer: true, intervalBetweenProbes: 1},
+			want:  "only one of --udp-server and --json-server can be used",
 		},
 		{
 			name:  "a UDP echo server behind a proxy",
@@ -364,47 +353,47 @@ func TestValidateRejectsFlagsThatDoNotGoTogether(t *testing.T) {
 		{
 			name:  "a zero probe interval, which would panic the ticker",
 			flags: flags{intervalBetweenProbes: 0},
-			want:  "Interval between probes should be more than 0 seconds",
+			want:  "interval between probes should be more than 0 seconds",
 		},
 		{
 			name:  "a negative probe interval",
 			flags: flags{intervalBetweenProbes: -1},
-			want:  "Interval between probes should be more than 0 seconds",
+			want:  "interval between probes should be more than 0 seconds",
 		},
 		{
 			name:  "a zero statistics interval with an OTLP URL",
 			flags: flags{otlpURL: "http://localhost:4318", statsInterval: 0, intervalBetweenProbes: 1},
-			want:  "Statistics interval should be more than 0 seconds",
+			want:  "statistics interval should be more than 0 seconds",
 		},
 		{
 			name:  "a zero statistics interval with an InfluxDB URL",
 			flags: flags{influxDBURL: "http://localhost:8086", statsInterval: 0, intervalBetweenProbes: 1},
-			want:  "Statistics interval should be more than 0 seconds",
+			want:  "statistics interval should be more than 0 seconds",
 		},
 		{
 			name:  "a zero send interval with an OTLP URL",
 			flags: flags{otlpURL: "http://localhost:4318", statsInterval: 10, sendInterval: 0, intervalBetweenProbes: 1},
-			want:  "Send interval should be more than 0 seconds",
+			want:  "send interval should be more than 0 seconds",
 		},
 		{
 			name:  "a negative send interval with an InfluxDB URL",
 			flags: flags{influxDBURL: "http://localhost:8086", statsInterval: 10, sendInterval: -1, intervalBetweenProbes: 1},
-			want:  "Send interval should be more than 0 seconds",
+			want:  "send interval should be more than 0 seconds",
 		},
 		{
 			name:  "keeping zero unsent results with a JSON URL",
 			flags: flags{jsonURL: "http://localhost:8000", maxUnsent: 0, intervalBetweenProbes: 1},
-			want:  "The number of unsent results to keep should be more than 0",
+			want:  "the number of unsent results to keep should be more than 0",
 		},
 		{
 			name:  "keeping a negative number of unsent results with an OTLP URL",
 			flags: flags{otlpURL: "http://localhost:4318", statsInterval: 10, sendInterval: 5, maxUnsent: -1, intervalBetweenProbes: 1},
-			want:  "The number of unsent results to keep should be more than 0",
+			want:  "the number of unsent results to keep should be more than 0",
 		},
 		{
 			name:  "a negative timeout",
 			flags: flags{timeout: -1, intervalBetweenProbes: 1},
-			want:  "Timeout should be 0 or more seconds",
+			want:  "timeout should be 0 or more seconds",
 		},
 		{
 			name:  "a negative DNS timeout",
@@ -413,32 +402,15 @@ func TestValidateRejectsFlagsThatDoNotGoTogether(t *testing.T) {
 		},
 	}
 
-	// The child process runs the one case it was asked for and lets
-	// validate end the program.
-	if name := os.Getenv(subprocessCase); name != "" {
-		for _, tt := range tests {
-			if tt.name == name {
-				tt.flags.validate()
-				t.Fatalf("validate returned instead of exiting for %q", name)
-			}
-		}
-		t.Fatalf("unknown case %q", name)
-	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			out, errOut, code := runCase(t, "TestValidateRejectsFlagsThatDoNotGoTogether", tt.name)
-
-			if code == 0 {
-				t.Errorf("validate exited with 0, want a failure. Output:\n%s", errOut)
+			err := tt.flags.validate()
+			if err == nil {
+				t.Fatalf("validate() returned nil, want error containing %q", tt.want)
 			}
 
-			if !strings.Contains(errOut, tt.want) {
-				t.Errorf("validate did not print %q on stderr. Output:\n%s", tt.want, errOut)
-			}
-
-			if out != "" {
-				t.Errorf("validate wrote to stdout, want it all on stderr:\n%s", out)
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("validate() error = %q, want substring %q", err.Error(), tt.want)
 			}
 		})
 	}
@@ -488,10 +460,10 @@ func TestValidateAcceptsFlagsThatGoTogether(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		t.Run(tt.name, func(*testing.T) {
-			// validate exits on anything it does not like, so simply
-			// returning is the whole assertion.
-			tt.flags.validate()
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.flags.validate(); err != nil {
+				t.Errorf("validate() returned an unexpected error: %v", err)
+			}
 		})
 	}
 }
