@@ -145,11 +145,11 @@ func NewInfluxDBPrinter(cfg Config) (*InfluxDBPrinter, error) {
 // series and leave the old one behind. It is written as a field instead, so
 // it is still on every point without splitting anything.
 func (p *InfluxDBPrinter) tags(s *stats.Statistics) string {
-	return fmt.Sprintf("source=%s,target=%s,port=%s,protocol=%s",
+	return fmt.Sprintf("source=%s,target=%s,port=%d,protocol=%s",
 		influxDBEscaper.Replace(p.source),
 		influxDBEscaper.Replace(s.Hostname),
-		s.PortStr(),
-		influxDBEscaper.Replace(s.ProtocolStr()),
+		s.Port,
+		influxDBEscaper.Replace(string(s.Protocol)),
 	)
 }
 
@@ -415,12 +415,12 @@ func (p *InfluxDBPrinter) dueStatistics(s *stats.Statistics) []string {
 func (p *InfluxDBPrinter) PrintStart(s *stats.Statistics) {
 	if !s.HostnameResolved() {
 		fmt.Printf("Probing %s on port %d over %s%s - sending metrics to: %s\n",
-			s.Hostname, s.Port, s.ProtocolStr(), viaProxy(s), p.endpoint)
+			s.Hostname, s.Port, s.Protocol, viaProxy(s), p.endpoint)
 		return
 	}
 
 	fmt.Printf("Probing %s (%s) on port %d over %s%s (resolved in %s ms) - sending metrics to: %s\n",
-		s.Hostname, s.IPStr(), s.Port, s.ProtocolStr(), viaProxy(s), s.NameResolutionDurationStr(), p.endpoint)
+		s.Hostname, s.IPStr(), s.Port, s.Protocol, viaProxy(s), stats.FormatMs(s.NameResolutionDuration), p.endpoint)
 }
 
 // PrintNameResolutionDuration writes how long the hostname resolution took.

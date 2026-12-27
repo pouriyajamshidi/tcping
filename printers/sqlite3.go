@@ -307,12 +307,12 @@ func boolToInt(value bool) int {
 func endedPeriodArgs(s *stats.Statistics) []any {
 	uptime := any(nil)
 	if s.EndedUptime != 0 {
-		uptime = s.EndedUptimeDuration()
+		uptime = stats.FormatDuration(s.EndedUptime)
 	}
 
 	downtime := any(nil)
 	if s.EndedDowntime != 0 {
-		downtime = s.EndedDowntimeDuration()
+		downtime = stats.FormatDuration(s.EndedDowntime)
 	}
 
 	return []any{uptime, downtime}
@@ -327,7 +327,7 @@ func (p *SQLitePrinter) insertProbe(
 ) {
 	timestamp := ""
 	if p.cfg.WithTimestamp {
-		timestamp = s.CurrentTimestamp()
+		timestamp = time.Now().Format(time.DateTime)
 	}
 
 	sourceAddr := ""
@@ -354,7 +354,7 @@ func (p *SQLitePrinter) insertProbe(
 		resolvedIn,
 		successfulProbes,
 		unsuccessfulProbes,
-		s.ProtocolStr(),
+		string(s.Protocol),
 	}
 	args = append(args, endedPeriodArgs(s)...)
 	args = append(args, httpArgs(s)...)
@@ -380,8 +380,8 @@ func hostnameChanges(s *stats.Statistics) string {
 		fmt.Fprintf(&changes, "from %s to %s at %s took %s ms\n",
 			s.HostnameChanges[i].Addr.String(),
 			s.HostnameChanges[i+1].Addr.String(),
-			s.HostnameChanges[i+1].WhenFormatted(),
-			s.HostnameChanges[i+1].DurationStr(),
+			s.HostnameChanges[i+1].When.Format(time.DateTime),
+			stats.FormatMs(s.HostnameChanges[i+1].Duration),
 		)
 	}
 	return changes.String()
@@ -394,16 +394,16 @@ func (p *SQLitePrinter) done() {
 // PrintStart prints a message indicating that TCPing has started.
 func (p *SQLitePrinter) PrintStart(s *stats.Statistics) {
 	if !s.HostnameResolved() {
-		fmt.Printf("Probing %s on port %d over %s%s - saving the results to: %s\n", s.Hostname, s.Port, s.ProtocolStr(), viaProxy(s), p.filePath)
+		fmt.Printf("Probing %s on port %d over %s%s - saving the results to: %s\n", s.Hostname, s.Port, s.Protocol, viaProxy(s), p.filePath)
 		return
 	}
 	fmt.Printf("Probing %s (%s) on port %d over %s%s (resolved in %s ms) - saving the results to: %s\n",
-		s.Hostname, s.IPStr(), s.Port, s.ProtocolStr(), viaProxy(s), s.NameResolutionDurationStr(), p.filePath)
+		s.Hostname, s.IPStr(), s.Port, s.Protocol, viaProxy(s), stats.FormatMs(s.NameResolutionDuration), p.filePath)
 }
 
 // PrintNameResolutionDuration prints how long a hostname resolution retry took.
 func (p *SQLitePrinter) PrintNameResolutionDuration(s *stats.Statistics) {
-	fmt.Printf("Resolved in %s ms\n", s.NameResolutionDurationStr())
+	fmt.Printf("Resolved in %s ms\n", stats.FormatMs(s.NameResolutionDuration))
 }
 
 // PrintProbeSuccess writes successful probe details to the database.
@@ -420,26 +420,26 @@ func (p *SQLitePrinter) PrintProbeFailure(s *stats.Statistics) {
 func (p *SQLitePrinter) PrintStatistics(s *stats.Statistics) {
 	lastSuccessful := ""
 	if !s.LastSuccessfulProbe.IsZero() {
-		lastSuccessful = s.LastSuccessfulProbeFormatted()
+		lastSuccessful = s.LastSuccessfulProbe.Format(time.DateTime)
 	}
 
 	lastUnsuccessful := ""
 	if !s.LastUnsuccessfulProbe.IsZero() {
-		lastUnsuccessful = s.LastUnsuccessfulProbeFormatted()
+		lastUnsuccessful = s.LastUnsuccessfulProbe.Format(time.DateTime)
 	}
 
 	longestUptimeStart := ""
 	longestUptimeEnd := ""
 	if s.LongestUptime.Duration != 0 {
-		longestUptimeStart = s.LongestUptimeStartTime()
-		longestUptimeEnd = s.LongestUptimeEndTime()
+		longestUptimeStart = s.LongestUptime.Start.Format(time.DateTime)
+		longestUptimeEnd = s.LongestUptime.End.Format(time.DateTime)
 	}
 
 	longestDowntimeStart := ""
 	longestDowntimeEnd := ""
 	if s.LongestDowntime.Duration != 0 {
-		longestDowntimeStart = s.LongestDowntimeStartTime()
-		longestDowntimeEnd = s.LongestDowntimeEndTime()
+		longestDowntimeStart = s.LongestDowntime.Start.Format(time.DateTime)
+		longestDowntimeEnd = s.LongestDowntime.End.Format(time.DateTime)
 	}
 
 	latencyMin := any(nil)
@@ -455,7 +455,7 @@ func (p *SQLitePrinter) PrintStatistics(s *stats.Statistics) {
 
 	endTime := ""
 	if !s.EndTime.IsZero() {
-		endTime = s.EndTimeFormatted()
+		endTime = s.EndTime.Format(time.DateTime)
 	}
 
 	retries := uint(0)
@@ -469,17 +469,17 @@ func (p *SQLitePrinter) PrintStatistics(s *stats.Statistics) {
 		s.Hostname,
 		s.IPStr(),
 		s.Port,
-		s.ProtocolStr(),
+		string(s.Protocol),
 		s.RuntimeDuration(),
-		s.TotalUptimeDuration(),
-		s.TotalDowntimeDuration(),
+		stats.FormatDuration(s.TotalUptime),
+		stats.FormatDuration(s.TotalDowntime),
 		s.TotalOutages,
 		s.TotalProbes(),
 		s.TotalSuccessfulProbes,
 		s.TotalUnsuccessfulProbes,
 		s.PacketLoss(),
-		s.LongestUptimeDuration(),
-		s.LongestDowntimeDuration(),
+		stats.FormatDuration(s.LongestUptime.Duration),
+		stats.FormatDuration(s.LongestDowntime.Duration),
 		retries,
 		failures,
 		hostnameChanges(s),
@@ -493,7 +493,7 @@ func (p *SQLitePrinter) PrintStatistics(s *stats.Statistics) {
 		latencyAvg,
 		latencyMax,
 		latencyStdDev,
-		s.StartTimeFormatted(),
+		s.StartTime.Format(time.DateTime),
 		endTime,
 	}
 

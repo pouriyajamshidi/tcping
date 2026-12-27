@@ -67,7 +67,7 @@ func httpProbeSummary(s *stats.Statistics) string {
 		return ""
 	}
 
-	return fmt.Sprintf(" status=%s", s.StatusCodeStr())
+	return fmt.Sprintf(" status=%d", s.HTTP.StatusCode)
 }
 
 // httpProbeDetails is the indented block printed under a probe line when
@@ -85,13 +85,13 @@ func httpProbeDetails(s *stats.Statistics, verbose bool) string {
 		msg += fmt.Sprintf("    certificate expires %s (%d days)\n", s.CertExpiryStr(), s.CertDaysRemaining())
 	}
 
-	msg += fmt.Sprintf("    connect=%s ms", s.ConnectDurationStr())
+	msg += fmt.Sprintf("    connect=%s ms", stats.FormatMs(s.HTTP.ConnectDuration))
 	if s.HTTP.TLSVersion != "" {
-		msg += fmt.Sprintf(" tls=%s ms", s.TLSDurationStr())
+		msg += fmt.Sprintf(" tls=%s ms", stats.FormatMs(s.HTTP.TLSDuration))
 	}
-	msg += fmt.Sprintf(" ttfb=%s ms", s.TimeToFirstByteStr())
+	msg += fmt.Sprintf(" ttfb=%s ms", stats.FormatMs(s.HTTP.TimeToFirstByte))
 	if s.HTTP.BodyRead {
-		msg += fmt.Sprintf(" download=%s ms size=%d bytes", s.DownloadDurationStr(), s.HTTP.BodySize)
+		msg += fmt.Sprintf(" download=%s ms size=%d bytes", stats.FormatMs(s.HTTP.DownloadDuration), s.HTTP.BodySize)
 	}
 	msg += "\n"
 
@@ -145,15 +145,15 @@ func udpProbeDetails(s *stats.Statistics, verbose bool) string {
 
 	switch {
 	case s.UDP.Echoed:
-		return fmt.Sprintf("    server echoed back probe %s\n", s.ProbeNumberStr())
+		return fmt.Sprintf("    server echoed back probe %d\n", s.UDP.ProbeNumber)
 
 	case s.UDP.ReplySize > 0:
-		return fmt.Sprintf("    reply of %d bytes did not match probe %s\n", s.UDP.ReplySize, s.ProbeNumberStr())
+		return fmt.Sprintf("    reply of %d bytes did not match probe %d\n", s.UDP.ReplySize, s.UDP.ProbeNumber)
 
 	case s.UDP.Rejected:
-		return fmt.Sprintf("    probe %s was refused\n", s.ProbeNumberStr())
+		return fmt.Sprintf("    probe %d was refused\n", s.UDP.ProbeNumber)
 
 	default:
-		return fmt.Sprintf("    probe %s got no reply\n", s.ProbeNumberStr())
+		return fmt.Sprintf("    probe %d got no reply\n", s.UDP.ProbeNumber)
 	}
 }

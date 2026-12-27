@@ -21,33 +21,29 @@ func TestRuntimeDuration_MatchesStartAndEndTime(t *testing.T) {
 	}
 }
 
-func TestEndedUptimeDuration(t *testing.T) {
-	s := &Statistics{EndedUptime: 90 * time.Second}
-
-	if got, want := s.EndedUptimeDuration(), "1 minute 30 seconds"; got != want {
-		t.Errorf("EndedUptimeDuration() = %q, want %q", got, want)
-	}
-}
-
 func TestDurationToMilliseconds(t *testing.T) {
 	if got, want := DurationToMilliseconds(21770*time.Microsecond), float32(21.770); got != want {
 		t.Errorf("DurationToMilliseconds() = %v, want %v", got, want)
 	}
 }
 
-func TestNameResolutionDurationStr(t *testing.T) {
-	s := &Statistics{NameResolutionDuration: 23456 * time.Microsecond}
-
-	if got, want := s.NameResolutionDurationStr(), "23.456"; got != want {
-		t.Errorf("NameResolutionDurationStr() = %q, want %q", got, want)
+func TestFormatMs(t *testing.T) {
+	tests := []struct {
+		d    time.Duration
+		want string
+	}{
+		{0, "0.000"},
+		{1734 * time.Microsecond, "1.734"},
+		{3200 * time.Microsecond, "3.200"},
+		{12500 * time.Microsecond, "12.500"},
+		{23456 * time.Microsecond, "23.456"},
+		{41750 * time.Microsecond, "41.750"},
 	}
-}
 
-func TestHostnameChange_DurationStr(t *testing.T) {
-	h := &HostnameChange{Duration: 1734 * time.Microsecond}
-
-	if got, want := h.DurationStr(), "1.734"; got != want {
-		t.Errorf("DurationStr() = %q, want %q", got, want)
+	for _, tt := range tests {
+		if got := FormatMs(tt.d); got != tt.want {
+			t.Errorf("FormatMs(%v) = %q, want %q", tt.d, got, tt.want)
+		}
 	}
 }
 
@@ -131,7 +127,7 @@ func TestRTTResultUpdate_SingleSample(t *testing.T) {
 
 // TestRuntimeDuration_AgreesWithUptime guards the mismatch where a 6.6
 // second run reported "00:00:06" next to a "7 seconds" uptime, because
-// RuntimeDuration truncated while durationToString rounded.
+// RuntimeDuration truncated while FormatDuration rounded.
 func TestRuntimeDuration_AgreesWithUptime(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -156,16 +152,16 @@ func TestRuntimeDuration_AgreesWithUptime(t *testing.T) {
 				t.Errorf("RuntimeDuration() = %q, want %q", got, tt.wantRuntime)
 			}
 
-			if got := durationToString(tt.elapsed); got != tt.wantUptime {
-				t.Errorf("durationToString(%v) = %q, want %q", tt.elapsed, got, tt.wantUptime)
+			if got := FormatDuration(tt.elapsed); got != tt.wantUptime {
+				t.Errorf("FormatDuration(%v) = %q, want %q", tt.elapsed, got, tt.wantUptime)
 			}
 		})
 	}
 }
 
-// TestDurationToString_NoSixtySeconds makes sure the seconds part never
+// TestFormatDuration_NoSixtySeconds makes sure the seconds part never
 // carries over, which used to print 1m59.7s as "1 minute 60 seconds".
-func TestDurationToString_NoSixtySeconds(t *testing.T) {
+func TestFormatDuration_NoSixtySeconds(t *testing.T) {
 	tests := []struct {
 		d    time.Duration
 		want string
@@ -178,20 +174,21 @@ func TestDurationToString_NoSixtySeconds(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		if got := durationToString(tt.d); got != tt.want {
-			t.Errorf("durationToString(%v) = %q, want %q", tt.d, got, tt.want)
+		if got := FormatDuration(tt.d); got != tt.want {
+			t.Errorf("FormatDuration(%v) = %q, want %q", tt.d, got, tt.want)
 		}
 	}
 }
 
-// TestDurationToString_UnitPerPart makes sure every part gets its own
+// TestFormatDuration_UnitPerPart makes sure every part gets its own
 // singular or plural and the zero parts are left out. It used to print
 // "2 minutes 1 seconds" and "2 hours 0 minutes 0 seconds".
-func TestDurationToString_UnitPerPart(t *testing.T) {
+func TestFormatDuration_UnitPerPart(t *testing.T) {
 	tests := []struct {
 		d    time.Duration
 		want string
 	}{
+		{90 * time.Second, "1 minute 30 seconds"},
 		{2*time.Minute + time.Second, "2 minutes 1 second"},
 		{time.Hour + time.Minute + 5*time.Second, "1 hour 1 minute 5 seconds"},
 		{2 * time.Hour, "2 hours"},
@@ -202,16 +199,16 @@ func TestDurationToString_UnitPerPart(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		if got := durationToString(tt.d); got != tt.want {
-			t.Errorf("durationToString(%v) = %q, want %q", tt.d, got, tt.want)
+		if got := FormatDuration(tt.d); got != tt.want {
+			t.Errorf("FormatDuration(%v) = %q, want %q", tt.d, got, tt.want)
 		}
 	}
 }
 
-// TestDurationToString_SubSecond guards against reporting a gap that really
+// TestFormatDuration_SubSecond guards against reporting a gap that really
 // happened as "0 seconds", which is what a Ctrl+C in the middle of a probe
 // used to produce on the "longest outage" line.
-func TestDurationToString_SubSecond(t *testing.T) {
+func TestFormatDuration_SubSecond(t *testing.T) {
 	tests := []struct {
 		d    time.Duration
 		want string
@@ -226,8 +223,8 @@ func TestDurationToString_SubSecond(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		if got := durationToString(tt.d); got != tt.want {
-			t.Errorf("durationToString(%v) = %q, want %q", tt.d, got, tt.want)
+		if got := FormatDuration(tt.d); got != tt.want {
+			t.Errorf("FormatDuration(%v) = %q, want %q", tt.d, got, tt.want)
 		}
 	}
 }
@@ -282,30 +279,6 @@ func TestCertHelpers(t *testing.T) {
 
 	if got := s.CertDaysRemaining(); got >= 0 {
 		t.Errorf("CertDaysRemaining() for an expired certificate = %d, want a negative number", got)
-	}
-}
-
-func TestHTTPDurationStrings(t *testing.T) {
-	s := &Statistics{HTTP: HTTPInfo{
-		StatusCode:      404,
-		ConnectDuration: 12500 * time.Microsecond,
-		TLSDuration:     3200 * time.Microsecond,
-		TimeToFirstByte: 41750 * time.Microsecond,
-	}}
-
-	for _, tt := range []struct {
-		name string
-		got  string
-		want string
-	}{
-		{"StatusCodeStr", s.StatusCodeStr(), "404"},
-		{"ConnectDurationStr", s.ConnectDurationStr(), "12.500"},
-		{"TLSDurationStr", s.TLSDurationStr(), "3.200"},
-		{"TimeToFirstByteStr", s.TimeToFirstByteStr(), "41.750"},
-	} {
-		if tt.got != tt.want {
-			t.Errorf("%s() = %q, want %q", tt.name, tt.got, tt.want)
-		}
 	}
 }
 

@@ -208,8 +208,8 @@ func (p *OTLPPrinter) labels(s *stats.Statistics, extra ...otlpAttr) []otlpAttr 
 	labels := []otlpAttr{
 		attr("source", p.cfg.SourceLabel),
 		attr("target", s.Hostname),
-		attr("port", s.PortStr()),
-		attr("protocol", s.ProtocolStr()),
+		attr("port", strconv.Itoa(int(s.Port))),
+		attr("protocol", string(s.Protocol)),
 	}
 
 	return append(labels, extra...)
@@ -523,12 +523,12 @@ func (p *OTLPPrinter) dueStatistics(s *stats.Statistics) []otlpMetric {
 func (p *OTLPPrinter) PrintStart(s *stats.Statistics) {
 	if !s.HostnameResolved() {
 		fmt.Printf("Probing %s on port %d over %s%s - sending metrics to: %s\n",
-			s.Hostname, s.Port, s.ProtocolStr(), viaProxy(s), p.endpoint)
+			s.Hostname, s.Port, s.Protocol, viaProxy(s), p.endpoint)
 		return
 	}
 
 	fmt.Printf("Probing %s (%s) on port %d over %s%s (resolved in %s ms) - sending metrics to: %s\n",
-		s.Hostname, s.IPStr(), s.Port, s.ProtocolStr(), viaProxy(s), s.NameResolutionDurationStr(), p.endpoint)
+		s.Hostname, s.IPStr(), s.Port, s.Protocol, viaProxy(s), stats.FormatMs(s.NameResolutionDuration), p.endpoint)
 }
 
 // PrintNameResolutionDuration sends how long the hostname resolution took.

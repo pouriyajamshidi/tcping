@@ -130,7 +130,7 @@ func (r scriptedRun) run(t *testing.T) string {
 var (
 	timestampPattern = regexp.MustCompile(`\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}`)
 	rttPattern       = regexp.MustCompile(`[\d.]+ min / [\d.]+ avg / [\d.]+ max / [\d.]+ stddev ms`)
-	// Every shape durationToString can produce, plus the millisecond form
+	// Every shape stats.FormatDuration can produce, plus the millisecond form
 	// the probe lines use.
 	durationPattern = regexp.MustCompile(`\d+ (hours?|minutes?)( \d+ (minutes?|seconds?))*|[\d.]+ (seconds?|ms)`)
 )

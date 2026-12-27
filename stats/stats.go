@@ -146,11 +146,6 @@ func (s *Statistics) HostnameResolved() bool {
 	return !s.DestIsIP && s.Proxy == ""
 }
 
-// PortStr is the target port as a string.
-func (s *Statistics) PortStr() string {
-	return fmt.Sprint(s.Port)
-}
-
 // SourceAddr is the local address the probes go out from, or an empty
 // string when there is none to report.
 func (s *Statistics) SourceAddr() string {
@@ -161,21 +156,6 @@ func (s *Statistics) SourceAddr() string {
 	}
 
 	return s.LocalAddr.String()
-}
-
-// CurrentTimestamp is the time right now, for printers that stamp each line.
-func (s *Statistics) CurrentTimestamp() string {
-	return time.Now().Format(time.DateTime)
-}
-
-// StartTimeFormatted is when the run started.
-func (s *Statistics) StartTimeFormatted() string {
-	return s.StartTime.Format(time.DateTime)
-}
-
-// EndTimeFormatted is when the run ended.
-func (s *Statistics) EndTimeFormatted() string {
-	return s.EndTime.Format(time.DateTime)
 }
 
 // endOrNow is when the run stopped, or now while it is still going. A summary
@@ -192,7 +172,7 @@ func (s *Statistics) endOrNow() time.Time {
 // RuntimeDuration is how long the run has been going, as HH:MM:SS.
 func (s *Statistics) RuntimeDuration() string {
 	// Round instead of truncating so this agrees with the uptime and
-	// downtime totals, which durationToString also rounds. Truncating here
+	// downtime totals, which FormatDuration also rounds. Truncating here
 	// is what made a 6.6 second run report "00:00:06" next to "7 seconds".
 	// The hours are not wrapped at 24, so a 25 hour run says 25:00:00, not
 	// 01:00:00 as formatting it as a time of day would.
@@ -200,26 +180,19 @@ func (s *Statistics) RuntimeDuration() string {
 	return fmt.Sprintf("%02d:%02d:%02d", int(d.Hours()), int(d.Minutes())%60, int(d.Seconds())%60)
 }
 
-// newLongestTime creates and returns a LongestTime instance with the provided start time and duration.
-func newLongestTime(startTime time.Time, duration time.Duration) LongestTime {
-	return LongestTime{
-		Start:    startTime,
-		End:      startTime.Add(duration),
-		Duration: duration,
-	}
-}
-
 // SetLongestDuration records the period that began at start and lasted
 // duration as the longest one, unless the one already held is longer.
 func SetLongestDuration(start time.Time, duration time.Duration, longest *LongestTime) {
-	if start.IsZero() || duration == 0 {
+	if start.IsZero() || duration <= 0 {
 		return
 	}
 
-	newLongest := newLongestTime(start, duration)
-
-	if longest.End.IsZero() || newLongest.Duration >= longest.Duration {
-		*longest = newLongest
+	if duration >= longest.Duration {
+		*longest = LongestTime{
+			Start:    start,
+			End:      start.Add(duration),
+			Duration: duration,
+		}
 	}
 }
 
@@ -275,16 +248,6 @@ func (s *Statistics) HostnameChangeCount() int {
 	return max(len(s.HostnameChanges)-1, 0)
 }
 
-// ProtocolStr is the protocol being probed, as a string.
-func (s *Statistics) ProtocolStr() string {
-	return string(s.Protocol)
-}
-
-// RTTStr is the most recent round trip time, in milliseconds.
-func (s *Statistics) RTTStr() string {
-	return fmt.Sprintf("%.3f", s.LatestRTT)
-}
-
 // DurationToMilliseconds converts d to milliseconds as a float32, preserving
 // sub-millisecond precision that Duration.Milliseconds() (which returns an
 // int64) would drop. Exported because the runner fills in LatestRTT with it.
@@ -292,18 +255,11 @@ func DurationToMilliseconds(d time.Duration) float32 {
 	return float32(d.Nanoseconds()) / float32(time.Millisecond)
 }
 
-// millisecondsStr formats d with millisecond precision, for durations that
-// are typically sub-second (hostname resolution, RTT) where durationToString's
-// whole-second rounding would be useless.
-func millisecondsStr(d time.Duration) string {
+// FormatMs formats d with millisecond precision, for durations that are
+// typically sub-second (hostname resolution, RTT, HTTP timings) where
+// FormatDuration's whole-second rounding would be useless.
+func FormatMs(d time.Duration) string {
 	return fmt.Sprintf("%.3f", DurationToMilliseconds(d))
-}
-
-// NameResolutionDurationStr formats NameResolutionDuration with
-// millisecond precision, matching RTT's, since hostname resolution is
-// typically sub-second.
-func (s *Statistics) NameResolutionDurationStr() string {
-	return millisecondsStr(s.NameResolutionDuration)
 }
 
 // IsHTTP reports whether this run probes over HTTP or HTTPS, which is what
@@ -324,11 +280,6 @@ func (s *Statistics) IsUDP() bool {
 	return s.Protocol == config.UDP
 }
 
-// ProbeNumberStr is the number the most recent UDP probe sent as its payload.
-func (s *Statistics) ProbeNumberStr() string {
-	return fmt.Sprint(s.UDP.ProbeNumber)
-}
-
 // UDPResultStr describes in a word or two what the most recent UDP probe
 // learned, since "Reachable" alone cannot tell a refusal apart from silence.
 func (s *Statistics) UDPResultStr() string {
@@ -342,35 +293,6 @@ func (s *Statistics) UDPResultStr() string {
 	default:
 		return "no reply"
 	}
-}
-
-// StatusCodeStr is the HTTP status code of the last probe, as a string.
-func (s *Statistics) StatusCodeStr() string {
-	return fmt.Sprint(s.HTTP.StatusCode)
-}
-
-// ConnectDurationStr is how long the last HTTP probe took to connect, in
-// milliseconds.
-func (s *Statistics) ConnectDurationStr() string {
-	return millisecondsStr(s.HTTP.ConnectDuration)
-}
-
-// TLSDurationStr is how long the last HTTPS probe's TLS handshake took, in
-// milliseconds.
-func (s *Statistics) TLSDurationStr() string {
-	return millisecondsStr(s.HTTP.TLSDuration)
-}
-
-// TimeToFirstByteStr is how long the last HTTP probe waited for the first
-// byte of the response, in milliseconds.
-func (s *Statistics) TimeToFirstByteStr() string {
-	return millisecondsStr(s.HTTP.TimeToFirstByte)
-}
-
-// DownloadDurationStr is how long the last HTTP probe took to read the body
-// after its first byte, in milliseconds. Only measured with --full-page.
-func (s *Statistics) DownloadDurationStr() string {
-	return millisecondsStr(s.HTTP.DownloadDuration)
 }
 
 // CertExpiryStr is the day the server certificate expires, or an empty
@@ -406,8 +328,8 @@ func (s *Statistics) PacketLoss() float32 {
 	return packetLoss
 }
 
-// durationToString creates a human-readable string for a given duration
-func durationToString(d time.Duration) string {
+// FormatDuration creates a human-readable string for a given duration.
+func FormatDuration(d time.Duration) string {
 	if d == 0 {
 		return "0 seconds"
 	}
@@ -418,7 +340,7 @@ func durationToString(d time.Duration) string {
 	// summary, and milliseconds take over below the point where a tenth
 	// would itself round down to zero.
 	if d < 50*time.Millisecond {
-		return millisecondsStr(d) + " ms"
+		return FormatMs(d) + " ms"
 	}
 
 	if d < time.Second {
@@ -456,66 +378,6 @@ func countStr(n int, unit string) string {
 		return "1 " + unit
 	}
 	return fmt.Sprintf("%d %ss", n, unit)
-}
-
-// EndedDowntimeDuration is the downtime this probe ended, if it ended one.
-func (s *Statistics) EndedDowntimeDuration() string {
-	return durationToString(s.EndedDowntime)
-}
-
-// EndedUptimeDuration is the uptime this probe ended, if it ended one.
-func (s *Statistics) EndedUptimeDuration() string {
-	return durationToString(s.EndedUptime)
-}
-
-// LastSuccessfulProbeFormatted is when the last successful probe happened.
-func (s *Statistics) LastSuccessfulProbeFormatted() string {
-	return s.LastSuccessfulProbe.Format(time.DateTime)
-}
-
-// LastUnsuccessfulProbeFormatted is when the last failed probe happened.
-func (s *Statistics) LastUnsuccessfulProbeFormatted() string {
-	return s.LastUnsuccessfulProbe.Format(time.DateTime)
-}
-
-// TotalUptimeDuration is all the uptime of the run added up.
-func (s *Statistics) TotalUptimeDuration() string {
-	return durationToString(s.TotalUptime)
-}
-
-// TotalDowntimeDuration is all the downtime of the run added up.
-func (s *Statistics) TotalDowntimeDuration() string {
-	return durationToString(s.TotalDowntime)
-}
-
-// LongestUptimeDuration is how long the longest uptime streak lasted.
-func (s *Statistics) LongestUptimeDuration() string {
-	return durationToString(s.LongestUptime.Duration)
-}
-
-// LongestUptimeStartTime is when the longest uptime streak started.
-func (s *Statistics) LongestUptimeStartTime() string {
-	return s.LongestUptime.Start.Format(time.DateTime)
-}
-
-// LongestUptimeEndTime is when the longest uptime streak ended.
-func (s *Statistics) LongestUptimeEndTime() string {
-	return s.LongestUptime.End.Format(time.DateTime)
-}
-
-// LongestDowntimeDuration is how long the longest downtime streak lasted.
-func (s *Statistics) LongestDowntimeDuration() string {
-	return durationToString(s.LongestDowntime.Duration)
-}
-
-// LongestDowntimeStartTime is when the longest downtime streak started.
-func (s *Statistics) LongestDowntimeStartTime() string {
-	return s.LongestDowntime.Start.Format(time.DateTime)
-}
-
-// LongestDowntimeEndTime is when the longest downtime streak ended.
-func (s *Statistics) LongestDowntimeEndTime() string {
-	return s.LongestDowntime.End.Format(time.DateTime)
 }
 
 // RTTResult holds running statistics for round-trip times (RTT) results.
@@ -578,15 +440,4 @@ type HostnameChange struct {
 	Addr     netip.Addr    // New IP address associated with the hostname.
 	When     time.Time     // Timestamp of when the change occurred.
 	Duration time.Duration // How long the resolution that produced Addr took.
-}
-
-// WhenFormatted is when the hostname started resolving to this address.
-func (h *HostnameChange) WhenFormatted() string {
-	return h.When.Format(time.DateTime)
-}
-
-// DurationStr is how long the resolution that found this address took, in
-// milliseconds.
-func (h *HostnameChange) DurationStr() string {
-	return millisecondsStr(h.Duration)
 }

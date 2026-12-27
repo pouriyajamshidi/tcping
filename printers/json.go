@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"github.com/pouriyajamshidi/tcping/v3/stats"
 )
@@ -136,19 +137,19 @@ func newJSONHTTP(s *stats.Statistics) *jsonHTTP {
 		StatusCode: s.HTTP.StatusCode,
 		Status:     s.HTTP.Status,
 		Version:    s.HTTP.Proto,
-		ConnectMs:  s.ConnectDurationStr(),
-		TTFBMs:     s.TimeToFirstByteStr(),
+		ConnectMs:  stats.FormatMs(s.HTTP.ConnectDuration),
+		TTFBMs:     stats.FormatMs(s.HTTP.TimeToFirstByte),
 	}
 
 	if s.HTTP.TLSVersion != "" {
 		h.TLSVersion = s.HTTP.TLSVersion
 		h.TLSCipherSuite = s.HTTP.TLSCipherSuite
 		h.CertExpiry = s.CertExpiryStr()
-		h.TLSMs = s.TLSDurationStr()
+		h.TLSMs = stats.FormatMs(s.HTTP.TLSDuration)
 	}
 
 	if s.HTTP.BodyRead {
-		h.DownloadMs = s.DownloadDurationStr()
+		h.DownloadMs = stats.FormatMs(s.HTTP.DownloadDuration)
 		pageBytes := s.HTTP.BodySize
 		h.PageBytes = &pageBytes
 	}
@@ -215,11 +216,11 @@ func (p *JSONPrinter) PrintStart(s *stats.Statistics) {
 	start := jsonStart{
 		Hostname: s.Hostname,
 		Port:     s.Port,
-		Protocol: s.ProtocolStr(),
+		Protocol: string(s.Protocol),
 		Proxy:    s.Proxy,
 	}
 	if s.HostnameResolved() {
-		start.NameResolutionDuration = s.NameResolutionDurationStr()
+		start.NameResolutionDuration = stats.FormatMs(s.NameResolutionDuration)
 	}
 	p.encode("start", start)
 }
@@ -228,7 +229,7 @@ func (p *JSONPrinter) PrintStart(s *stats.Statistics) {
 // took.
 func (p *JSONPrinter) PrintNameResolutionDuration(s *stats.Statistics) {
 	p.encode("nameResolution", jsonNameResolution{
-		DurationMs: s.NameResolutionDurationStr(),
+		DurationMs: stats.FormatMs(s.NameResolutionDuration),
 	})
 }
 
@@ -261,22 +262,22 @@ func (p *JSONPrinter) printProbe(s *stats.Statistics, succeeded bool) {
 		data.Latency = rttOf(s.LatestRTT)
 		data.Connections = s.OngoingSuccessfulProbes
 		if s.EndedDowntime != 0 {
-			data.EndedDowntime = s.EndedDowntimeDuration()
+			data.EndedDowntime = stats.FormatDuration(s.EndedDowntime)
 		}
 	} else {
 		data.Connections = s.OngoingUnsuccessfulProbes
 		data.Reason = s.FailureReason
 		if s.EndedUptime != 0 {
-			data.EndedUptime = s.EndedUptimeDuration()
+			data.EndedUptime = stats.FormatDuration(s.EndedUptime)
 		}
 	}
 
 	if s.ResolvedThisProbe {
-		data.NameResolutionDuration = s.NameResolutionDurationStr()
+		data.NameResolutionDuration = stats.FormatMs(s.NameResolutionDuration)
 	}
 
 	if p.cfg.WithTimestamp {
-		data.Timestamp = s.CurrentTimestamp()
+		data.Timestamp = time.Now().Format(time.DateTime)
 	}
 
 	if p.cfg.WithSourceAddress && s.SourceAddr() != "" {
@@ -297,32 +298,32 @@ func (p *JSONPrinter) PrintStatistics(s *stats.Statistics) {
 		Hostname:           hostname,
 		IP:                 s.IPStr(),
 		Port:               s.Port,
-		Protocol:           s.ProtocolStr(),
+		Protocol:           string(s.Protocol),
 		TotalProbes:        s.TotalProbes(),
 		SuccessfulProbes:   s.TotalSuccessfulProbes,
 		UnsuccessfulProbes: s.TotalUnsuccessfulProbes,
 		Outages:            s.TotalOutages,
 		PacketLoss:         s.PacketLoss(),
-		TotalUptime:        s.TotalUptimeDuration(),
-		TotalDowntime:      s.TotalDowntimeDuration(),
-		StartTime:          s.StartTimeFormatted(),
+		TotalUptime:        stats.FormatDuration(s.TotalUptime),
+		TotalDowntime:      stats.FormatDuration(s.TotalDowntime),
+		StartTime:          s.StartTime.Format(time.DateTime),
 		Duration:           s.RuntimeDuration(),
 	}
 
 	if !s.LastSuccessfulProbe.IsZero() {
-		data.LastSuccessfulProbe = s.LastSuccessfulProbeFormatted()
+		data.LastSuccessfulProbe = s.LastSuccessfulProbe.Format(time.DateTime)
 	}
 
 	if !s.LastUnsuccessfulProbe.IsZero() {
-		data.LastUnsuccessfulProbe = s.LastUnsuccessfulProbeFormatted()
+		data.LastUnsuccessfulProbe = s.LastUnsuccessfulProbe.Format(time.DateTime)
 	}
 
 	if s.LongestUptime.Duration != 0 {
-		data.LongestUptime = s.LongestUptimeDuration()
+		data.LongestUptime = stats.FormatDuration(s.LongestUptime.Duration)
 	}
 
 	if s.LongestDowntime.Duration != 0 {
-		data.LongestDowntime = s.LongestDowntimeDuration()
+		data.LongestDowntime = stats.FormatDuration(s.LongestDowntime.Duration)
 	}
 
 	if s.HostnameResolved() {
@@ -333,8 +334,8 @@ func (p *JSONPrinter) PrintStatistics(s *stats.Statistics) {
 			for _, change := range s.HostnameChanges {
 				data.HostnameChanges = append(data.HostnameChanges, jsonHostnameChange{
 					Addr:       change.Addr.String(),
-					When:       change.WhenFormatted(),
-					DurationMs: change.DurationStr(),
+					When:       change.When.Format(time.DateTime),
+					DurationMs: stats.FormatMs(change.Duration),
 				})
 			}
 		}
@@ -348,7 +349,7 @@ func (p *JSONPrinter) PrintStatistics(s *stats.Statistics) {
 	}
 
 	if !s.EndTime.IsZero() {
-		data.EndTime = s.EndTimeFormatted()
+		data.EndTime = s.EndTime.Format(time.DateTime)
 	}
 
 	p.encode("statistics", data)

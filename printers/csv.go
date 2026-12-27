@@ -33,12 +33,12 @@ const (
 func endedPeriods(s *stats.Statistics) []string {
 	uptime := ""
 	if s.EndedUptime != 0 {
-		uptime = s.EndedUptimeDuration()
+		uptime = stats.FormatDuration(s.EndedUptime)
 	}
 
 	downtime := ""
 	if s.EndedDowntime != 0 {
-		downtime = s.EndedDowntimeDuration()
+		downtime = stats.FormatDuration(s.EndedDowntime)
 	}
 
 	return []string{uptime, downtime}
@@ -51,7 +51,7 @@ func resolvedIn(s *stats.Statistics) string {
 		return ""
 	}
 
-	return s.NameResolutionDurationStr()
+	return stats.FormatMs(s.NameResolutionDuration)
 }
 
 // Extra columns written for HTTP(S) targets only, so a TCP run keeps the
@@ -90,23 +90,23 @@ func httpRecord(s *stats.Statistics) []string {
 
 	tlsTime := ""
 	if s.HTTP.TLSVersion != "" {
-		tlsTime = s.TLSDurationStr()
+		tlsTime = stats.FormatMs(s.HTTP.TLSDuration)
 	}
 
 	download, pageSize := "", ""
 	if s.HTTP.BodyRead {
-		download = s.DownloadDurationStr()
+		download = stats.FormatMs(s.HTTP.DownloadDuration)
 		pageSize = strconv.FormatInt(s.HTTP.BodySize, 10)
 	}
 
 	return []string{
-		s.StatusCodeStr(),
+		strconv.Itoa(s.HTTP.StatusCode),
 		s.HTTP.Proto,
 		s.HTTP.TLSVersion,
 		s.CertExpiryStr(),
-		s.ConnectDurationStr(),
+		stats.FormatMs(s.HTTP.ConnectDuration),
 		tlsTime,
-		s.TimeToFirstByteStr(),
+		stats.FormatMs(s.HTTP.TimeToFirstByte),
 		download,
 		pageSize,
 	}
@@ -262,16 +262,16 @@ func (p *CSVPrinter) PrintStart(s *stats.Statistics) {
 	}
 
 	if !s.HostnameResolved() {
-		fmt.Printf("Probing %s on port %d over %s%s - saving the results to: %s\n", s.Hostname, s.Port, s.ProtocolStr(), viaProxy(s), p.probeFile.Name())
+		fmt.Printf("Probing %s on port %d over %s%s - saving the results to: %s\n", s.Hostname, s.Port, s.Protocol, viaProxy(s), p.probeFile.Name())
 		return
 	}
 	fmt.Printf("Probing %s (%s) on port %d over %s%s (resolved in %s ms) - saving the results to: %s\n",
-		s.Hostname, s.IPStr(), s.Port, s.ProtocolStr(), viaProxy(s), s.NameResolutionDurationStr(), p.probeFile.Name())
+		s.Hostname, s.IPStr(), s.Port, s.Protocol, viaProxy(s), stats.FormatMs(s.NameResolutionDuration), p.probeFile.Name())
 }
 
 // PrintNameResolutionDuration prints how long a hostname resolution retry took.
 func (p *CSVPrinter) PrintNameResolutionDuration(s *stats.Statistics) {
-	fmt.Printf("Resolved in %s ms\n", s.NameResolutionDurationStr())
+	fmt.Printf("Resolved in %s ms\n", stats.FormatMs(s.NameResolutionDuration))
 }
 
 func (p *CSVPrinter) writeProbe(s *stats.Statistics, succeeded bool) {
@@ -282,17 +282,17 @@ func (p *CSVPrinter) writeProbe(s *stats.Statistics, succeeded bool) {
 	if succeeded {
 		status = "true"
 		connections = strconv.Itoa(int(s.OngoingSuccessfulProbes))
-		latency = s.RTTStr()
+		latency = fmt.Sprintf("%.3f", s.LatestRTT)
 		failureReason = ""
 	}
 
 	var record []string
 
 	if p.cfg.WithTimestamp {
-		record = append(record, s.CurrentTimestamp())
+		record = append(record, time.Now().Format(time.DateTime))
 	}
 
-	record = append(record, status, s.Hostname, s.IPStr(), s.PortStr())
+	record = append(record, status, s.Hostname, s.IPStr(), strconv.Itoa(int(s.Port)))
 
 	// Always write the column when the header has one, even if the address
 	// is empty, otherwise the row is short and every later column shifts.
@@ -312,7 +312,7 @@ func (p *CSVPrinter) writeProbe(s *stats.Statistics, succeeded bool) {
 	}
 
 	if s.IsUDP() {
-		record = append(record, s.ProbeNumberStr(), s.UDPResultStr())
+		record = append(record, strconv.FormatUint(s.UDP.ProbeNumber, 10), s.UDPResultStr())
 	}
 
 	if err := p.probeWriter.Write(record); err != nil {
@@ -340,14 +340,14 @@ func (p *CSVPrinter) PrintProbeFailure(s *stats.Statistics) {
 func (p *CSVPrinter) PrintStatistics(s *stats.Statistics) {
 	longestUptimeStart, longestUptimeEnd := "", ""
 	if s.LongestUptime.Duration != 0 {
-		longestUptimeStart = s.LongestUptimeStartTime()
-		longestUptimeEnd = s.LongestUptimeEndTime()
+		longestUptimeStart = s.LongestUptime.Start.Format(time.DateTime)
+		longestUptimeEnd = s.LongestUptime.End.Format(time.DateTime)
 	}
 
 	longestDowntimeStart, longestDowntimeEnd := "", ""
 	if s.LongestDowntime.Duration != 0 {
-		longestDowntimeStart = s.LongestDowntimeStartTime()
-		longestDowntimeEnd = s.LongestDowntimeEndTime()
+		longestDowntimeStart = s.LongestDowntime.Start.Format(time.DateTime)
+		longestDowntimeEnd = s.LongestDowntime.End.Format(time.DateTime)
 	}
 
 	changes := "0"
@@ -357,8 +357,8 @@ func (p *CSVPrinter) PrintStatistics(s *stats.Statistics) {
 			parts[i] = fmt.Sprintf("from %s to %s at %s took %s ms",
 				s.HostnameChanges[i].Addr.String(),
 				s.HostnameChanges[i+1].Addr.String(),
-				s.HostnameChanges[i+1].WhenFormatted(),
-				s.HostnameChanges[i+1].DurationStr(),
+				s.HostnameChanges[i+1].When.Format(time.DateTime),
+				stats.FormatMs(s.HostnameChanges[i+1].Duration),
 			)
 		}
 		changes = strings.Join(parts, " - ")
@@ -366,12 +366,12 @@ func (p *CSVPrinter) PrintStatistics(s *stats.Statistics) {
 
 	lastSuccessful := ""
 	if !s.LastSuccessfulProbe.IsZero() {
-		lastSuccessful = s.LastSuccessfulProbeFormatted()
+		lastSuccessful = s.LastSuccessfulProbe.Format(time.DateTime)
 	}
 
 	lastUnsuccessful := ""
 	if !s.LastUnsuccessfulProbe.IsZero() {
-		lastUnsuccessful = s.LastUnsuccessfulProbeFormatted()
+		lastUnsuccessful = s.LastUnsuccessfulProbe.Format(time.DateTime)
 	}
 
 	latencyMin, latencyAvg, latencyMax, latencyStdDev := "", "", "", ""
@@ -384,7 +384,7 @@ func (p *CSVPrinter) PrintStatistics(s *stats.Statistics) {
 
 	endTime := ""
 	if !s.EndTime.IsZero() {
-		endTime = s.EndTimeFormatted()
+		endTime = s.EndTime.Format(time.DateTime)
 	}
 
 	statistics := [][]string{
@@ -396,20 +396,20 @@ func (p *CSVPrinter) PrintStatistics(s *stats.Statistics) {
 	}
 
 	statistics = append(statistics,
-		[]string{"Port", s.PortStr()},
-		[]string{"Protocol", s.ProtocolStr()},
+		[]string{"Port", strconv.Itoa(int(s.Port))},
+		[]string{"Protocol", string(s.Protocol)},
 		[]string{"Total Duration", s.RuntimeDuration()},
-		[]string{"Total Uptime", s.TotalUptimeDuration()},
-		[]string{"Total Downtime", s.TotalDowntimeDuration()},
+		[]string{"Total Uptime", stats.FormatDuration(s.TotalUptime)},
+		[]string{"Total Downtime", stats.FormatDuration(s.TotalDowntime)},
 		[]string{"Total Packets", strconv.Itoa(int(s.TotalProbes()))},
 		[]string{"Total Successful Packets", strconv.Itoa(int(s.TotalSuccessfulProbes))},
 		[]string{"Total Unsuccessful Packets", strconv.Itoa(int(s.TotalUnsuccessfulProbes))},
 		[]string{"Outages", strconv.Itoa(int(s.TotalOutages))},
 		[]string{"Total Packet Loss Percentage", fmt.Sprintf("%.2f", s.PacketLoss())},
-		[]string{"Longest Uptime", s.LongestUptimeDuration()},
+		[]string{"Longest Uptime", stats.FormatDuration(s.LongestUptime.Duration)},
 		[]string{"Longest Consecutive Uptime Start", longestUptimeStart},
 		[]string{"Longest Consecutive Uptime End", longestUptimeEnd},
-		[]string{"Longest Downtime", s.LongestDowntimeDuration()},
+		[]string{"Longest Downtime", stats.FormatDuration(s.LongestDowntime.Duration)},
 		[]string{"Longest Consecutive Downtime Start", longestDowntimeStart},
 		[]string{"Longest Consecutive Downtime End", longestDowntimeEnd},
 	)
@@ -430,7 +430,7 @@ func (p *CSVPrinter) PrintStatistics(s *stats.Statistics) {
 		[]string{"Latency Avg", latencyAvg},
 		[]string{"Latency Max", latencyMax},
 		[]string{"Latency StdDev", latencyStdDev},
-		[]string{"Start Timestamp", s.StartTimeFormatted()},
+		[]string{"Start Timestamp", s.StartTime.Format(time.DateTime)},
 		[]string{"End Timestamp", endTime},
 	)
 

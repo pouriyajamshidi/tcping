@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/pouriyajamshidi/tcping/v3/stats"
 )
@@ -35,15 +36,15 @@ func (p *ColorPrinter) fprint(w io.Writer, c ansi, format string, args ...any) {
 // PrintStart prints the first message to indicate the target's address and port.
 func (p *ColorPrinter) PrintStart(s *stats.Statistics) {
 	if !s.HostnameResolved() {
-		p.print(lightCyanCode, "Probing %s on port %d over %s%s\n", s.Hostname, s.Port, s.ProtocolStr(), viaProxy(s))
+		p.print(lightCyanCode, "Probing %s on port %d over %s%s\n", s.Hostname, s.Port, s.Protocol, viaProxy(s))
 		return
 	}
-	p.print(lightCyanCode, "Probing %s on port %d over %s%s (resolved in %s ms)\n", s.Hostname, s.Port, s.ProtocolStr(), viaProxy(s), s.NameResolutionDurationStr())
+	p.print(lightCyanCode, "Probing %s on port %d over %s%s (resolved in %s ms)\n", s.Hostname, s.Port, s.Protocol, viaProxy(s), stats.FormatMs(s.NameResolutionDuration))
 }
 
 // PrintNameResolutionDuration prints how long a hostname resolution retry took.
 func (p *ColorPrinter) PrintNameResolutionDuration(s *stats.Statistics) {
-	p.print(lightCyanCode, "Resolved in %s ms\n", s.NameResolutionDurationStr())
+	p.print(lightCyanCode, "Resolved in %s ms\n", stats.FormatMs(s.NameResolutionDuration))
 }
 
 // PrintProbeSuccess prints a message when there is a successful probe response.
@@ -60,7 +61,7 @@ func (p *ColorPrinter) printProbe(s *stats.Statistics, succeeded bool) {
 	var msg strings.Builder
 
 	if p.cfg.WithTimestamp {
-		msg.WriteString(s.CurrentTimestamp())
+		msg.WriteString(time.Now().Format(time.DateTime))
 		msg.WriteByte(' ')
 	}
 
@@ -82,23 +83,23 @@ func (p *ColorPrinter) printProbe(s *stats.Statistics, succeeded bool) {
 	}
 
 	if succeeded {
-		fmt.Fprintf(&msg, "%s_conn=%d", s.ProtocolStr(), s.OngoingSuccessfulProbes)
+		fmt.Fprintf(&msg, "%s_conn=%d", s.Protocol, s.OngoingSuccessfulProbes)
 		msg.WriteString(httpProbeSummary(s))
-		fmt.Fprintf(&msg, " time=%s ms", s.RTTStr())
+		fmt.Fprintf(&msg, " time=%.3f ms", s.LatestRTT)
 	} else {
-		fmt.Fprintf(&msg, "%s_conn=%d", s.ProtocolStr(), s.OngoingUnsuccessfulProbes)
+		fmt.Fprintf(&msg, "%s_conn=%d", s.Protocol, s.OngoingUnsuccessfulProbes)
 		msg.WriteString(httpProbeSummary(s))
 		msg.WriteString(probeFailureReason(s))
 	}
 
 	if s.ResolvedThisProbe {
-		fmt.Fprintf(&msg, " (resolved in %s ms)", s.NameResolutionDurationStr())
+		fmt.Fprintf(&msg, " (resolved in %s ms)", stats.FormatMs(s.NameResolutionDuration))
 	}
 
 	if succeeded && s.EndedDowntime != 0 {
-		fmt.Fprintf(&msg, " (after %s of downtime)", s.EndedDowntimeDuration())
+		fmt.Fprintf(&msg, " (after %s of downtime)", stats.FormatDuration(s.EndedDowntime))
 	} else if !succeeded && s.EndedUptime != 0 {
-		fmt.Fprintf(&msg, " (after %s of uptime)", s.EndedUptimeDuration())
+		fmt.Fprintf(&msg, " (after %s of uptime)", stats.FormatDuration(s.EndedUptime))
 	}
 	msg.WriteByte('\n')
 
@@ -123,7 +124,7 @@ func (p *ColorPrinter) PrintStatistics(s *stats.Statistics) {
 
 	p.fprint(&msg, yellowCode, "%d %s probes sent to port %d, ",
 		s.TotalProbes(),
-		s.ProtocolStr(),
+		s.Protocol,
 		s.Port,
 	)
 
@@ -161,37 +162,37 @@ func (p *ColorPrinter) PrintStatistics(s *stats.Statistics) {
 	if s.LastSuccessfulProbe.IsZero() {
 		p.fprint(&msg, redCode, "never\n")
 	} else {
-		p.fprint(&msg, greenCode, "%s\n", s.LastSuccessfulProbeFormatted())
+		p.fprint(&msg, greenCode, "%s\n", s.LastSuccessfulProbe.Format(time.DateTime))
 	}
 
 	p.fprint(&msg, yellowCode, "last failure:    ")
 	if s.LastUnsuccessfulProbe.IsZero() {
 		p.fprint(&msg, greenCode, "never\n")
 	} else {
-		p.fprint(&msg, redCode, "%s\n", s.LastUnsuccessfulProbeFormatted())
+		p.fprint(&msg, redCode, "%s\n", s.LastUnsuccessfulProbe.Format(time.DateTime))
 	}
 
 	p.fprint(&msg, yellowCode, "uptime:          ")
-	p.fprint(&msg, greenCode, "%s\n", s.TotalUptimeDuration())
+	p.fprint(&msg, greenCode, "%s\n", stats.FormatDuration(s.TotalUptime))
 	p.fprint(&msg, yellowCode, "downtime:        ")
-	p.fprint(&msg, redCode, "%s\n", s.TotalDowntimeDuration())
+	p.fprint(&msg, redCode, "%s\n", stats.FormatDuration(s.TotalDowntime))
 
 	if s.LongestUptime.Duration != 0 {
 		p.fprint(&msg, yellowCode, "longest uptime:  ")
-		p.fprint(&msg, greenCode, "%s ", s.LongestUptimeDuration())
+		p.fprint(&msg, greenCode, "%s ", stats.FormatDuration(s.LongestUptime.Duration))
 		p.fprint(&msg, yellowCode, "from ")
-		p.fprint(&msg, lightBlueCode, "%s ", s.LongestUptimeStartTime())
+		p.fprint(&msg, lightBlueCode, "%s ", s.LongestUptime.Start.Format(time.DateTime))
 		p.fprint(&msg, yellowCode, "to ")
-		p.fprint(&msg, lightBlueCode, "%s\n", s.LongestUptimeEndTime())
+		p.fprint(&msg, lightBlueCode, "%s\n", s.LongestUptime.End.Format(time.DateTime))
 	}
 
 	if s.LongestDowntime.Duration != 0 {
 		p.fprint(&msg, yellowCode, "longest outage:  ")
-		p.fprint(&msg, redCode, "%s ", s.LongestDowntimeDuration())
+		p.fprint(&msg, redCode, "%s ", stats.FormatDuration(s.LongestDowntime.Duration))
 		p.fprint(&msg, yellowCode, "from ")
-		p.fprint(&msg, lightBlueCode, "%s ", s.LongestDowntimeStartTime())
+		p.fprint(&msg, lightBlueCode, "%s ", s.LongestDowntime.Start.Format(time.DateTime))
 		p.fprint(&msg, yellowCode, "to ")
-		p.fprint(&msg, lightBlueCode, "%s\n", s.LongestDowntimeEndTime())
+		p.fprint(&msg, lightBlueCode, "%s\n", s.LongestDowntime.End.Format(time.DateTime))
 	}
 
 	if s.HostnameResolved() {
@@ -222,9 +223,9 @@ func (p *ColorPrinter) PrintStatistics(s *stats.Statistics) {
 				p.fprint(&msg, yellowCode, "  changed to     ")
 				p.fprint(&msg, greenCode, "%s ", change.Addr.String())
 				p.fprint(&msg, yellowCode, "at ")
-				p.fprint(&msg, lightBlueCode, "%s", change.WhenFormatted())
+				p.fprint(&msg, lightBlueCode, "%s", change.When.Format(time.DateTime))
 				p.fprint(&msg, yellowCode, ", lookup took ")
-				p.fprint(&msg, lightBlueCode, "%s", change.DurationStr())
+				p.fprint(&msg, lightBlueCode, "%s", stats.FormatMs(change.Duration))
 				p.fprint(&msg, yellowCode, " ms\n")
 			}
 		}
@@ -242,11 +243,11 @@ func (p *ColorPrinter) PrintStatistics(s *stats.Statistics) {
 		p.fprint(&msg, yellowCode, " ms\n")
 	}
 
-	p.fprint(&msg, yellowCode, "started:         %s\n", s.StartTimeFormatted())
+	p.fprint(&msg, yellowCode, "started:         %s\n", s.StartTime.Format(time.DateTime))
 
 	// If the program was not terminated, no need to show the end time
 	if !s.EndTime.IsZero() {
-		p.fprint(&msg, yellowCode, "ended:           %s\n", s.EndTimeFormatted())
+		p.fprint(&msg, yellowCode, "ended:           %s\n", s.EndTime.Format(time.DateTime))
 	}
 
 	p.fprint(&msg, yellowCode, "duration:        %s\n\n", s.RuntimeDuration())
