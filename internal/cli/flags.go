@@ -203,7 +203,8 @@ func registerFlags() *flags {
 		"dns-server",
 		"",
 		`Custom DNS server IP to use. Defaults to the system-wide server.
-		IP and port combination is allowed: 1.1.1.1:53`)
+		IP and port combination is allowed: 1.1.1.1:53
+		An IPv6 address needs brackets then: [2606:4700:4700::1111]:53`)
 
 	flag.Float64Var(&f.dnsTimeout,
 		"dns-timeout",

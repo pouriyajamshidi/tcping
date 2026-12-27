@@ -440,7 +440,7 @@ Flags can go before or after the target, with one or two dashes (`-c 5` and `--c
 | ------------------------- | ------- | ----------------------------------------------------------- |
 | `-r <n>`                  | never   | Re-resolve hostname after `<n>` consecutive failures        |
 | `--resolve-every-probe`   |         | Resolve hostname before every probe (overrides `-r`)        |
-| `--dns-server <IP>`       | system  | Custom DNS server (`IP` or `IP:port`, e.g. `1.1.1.1:53`)    |
+| `--dns-server <IP>`       | system  | Custom DNS server (`IP`, `IP:port` or `[IPv6]:port`)        |
 | `--dns-timeout <seconds>` | `2`     | DNS lookup timeout (`0` for infinite)                       |
 
 ### Terminal output
