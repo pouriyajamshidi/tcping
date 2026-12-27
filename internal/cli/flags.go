@@ -442,6 +442,16 @@ func (f *flags) validate() error {
 		return errors.New("only one of -j/--json-url, --sqlite, --csv, --otlp and --influxdb can be used")
 	}
 
+	// The scheme can be left out of these.
+	for _, address := range []string{f.jsonURL, f.otlpURL, f.influxDBURL} {
+		if !strings.Contains(address, "://") {
+			address = "http://" + address
+		}
+		if err := checkIPv6Brackets(address); err != nil {
+			return err
+		}
+	}
+
 	// Both of them take over the target as the address to listen on, so
 	// only one of them can have it.
 	if f.udpServer && f.jsonServer {

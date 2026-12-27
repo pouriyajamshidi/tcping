@@ -326,6 +326,21 @@ func TestValidateRejectsFlagsThatDoNotGoTogether(t *testing.T) {
 			want:  "only one of -j/--json-url, --sqlite, --csv, --otlp and --influxdb can be used",
 		},
 		{
+			name:  "JSON URL with an IPv6 address without brackets",
+			flags: flags{jsonURL: "http://::1:8000/tcping", maxUnsent: 10_000, intervalBetweenProbes: 1},
+			want:  `invalid URL "http://::1:8000/tcping", an IPv6 address needs brackets, like "http://[::1]"`,
+		},
+		{
+			name:  "OTLP URL with an IPv6 address without brackets",
+			flags: flags{otlpURL: "https://2001:db8::1", statsInterval: 10, sendInterval: 5, maxUnsent: 10_000, intervalBetweenProbes: 1},
+			want:  `invalid URL "https://2001:db8::1", an IPv6 address needs brackets, like "https://[::1]"`,
+		},
+		{
+			name:  "InfluxDB address with neither a scheme nor brackets",
+			flags: flags{influxDBURL: "::1:8086", statsInterval: 10, sendInterval: 5, maxUnsent: 10_000, intervalBetweenProbes: 1},
+			want:  `invalid URL "http://::1:8086", an IPv6 address needs brackets, like "http://[::1]"`,
+		},
+		{
 			name:  "UDP server and JSON server at once",
 			flags: flags{udpServer: true, jsonServer: true, intervalBetweenProbes: 1},
 			want:  "only one of --udp-server and --json-server can be used",
@@ -440,6 +455,22 @@ func TestValidateAcceptsFlagsThatGoTogether(t *testing.T) {
 		{
 			name:  "JSON output sent to a URL",
 			flags: flags{outputJSON: true, jsonURL: "http://localhost:8000", maxUnsent: 10_000, intervalBetweenProbes: 1},
+		},
+		{
+			name:  "JSON URL with an IPv6 address in brackets",
+			flags: flags{jsonURL: "http://[::1]:8000/tcping", maxUnsent: 10_000, intervalBetweenProbes: 1},
+		},
+		{
+			name:  "OTLP URL with an IPv6 address and a zone",
+			flags: flags{otlpURL: "http://[fe80::1%25eth0]:4318", statsInterval: 10, sendInterval: 5, maxUnsent: 10_000, intervalBetweenProbes: 1},
+		},
+		{
+			name:  "InfluxDB address without a scheme",
+			flags: flags{influxDBURL: "[::1]:8086", statsInterval: 10, sendInterval: 5, maxUnsent: 10_000, intervalBetweenProbes: 1},
+		},
+		{
+			name:  "OTLP address with an IPv4 address and a port",
+			flags: flags{otlpURL: "192.168.1.1:4318", statsInterval: 10, sendInterval: 5, maxUnsent: 10_000, intervalBetweenProbes: 1},
 		},
 		{
 			name:  "omitting statistics on terminal output",
