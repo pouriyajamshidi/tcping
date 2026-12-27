@@ -355,7 +355,7 @@ tcping db.example.com 5432 --proxy socks5://user:password@127.0.0.1:1080
 
 您也可以用 `ssh -D 1080 bastion.example.com` 通过 SSH 快速打开一个 SOCKS5 代理。
 
-代理会自己解析目标的主机名，所以 `-r` 和 `--resolve-every-probe` 不适用，而 `-4`、`-6`、`--dns-server` 和 `--insecure` 作用于到代理的连接。UDP 探测不使用代理。
+代理会自己解析目标的主机名，所以 `-r` 和 `--resolve-every-probe` 不能与 `--proxy` 一起使用，而 `-4`、`-6`、`--dns-server` 和 `--insecure` 作用于到代理的连接。UDP 探测不使用代理。
 
 ### UDP
 

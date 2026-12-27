@@ -355,7 +355,7 @@ tcping db.example.com 5432 --proxy socks5://user:password@127.0.0.1:1080
 
 Mit `ssh -D 1080 bastion.example.com` öffnen Sie auch schnell einen SOCKS5-Proxy über SSH.
 
-Der Proxy löst den Hostnamen des Ziels selbst auf, daher gelten `-r` und `--resolve-every-probe` nicht, während `-4`, `-6`, `--dns-server` und `--insecure` für die Verbindung zum Proxy gelten. UDP-Probes nutzen keine Proxys.
+Der Proxy löst den Hostnamen des Ziels selbst auf, daher können `-r` und `--resolve-every-probe` nicht zusammen mit `--proxy` verwendet werden, während `-4`, `-6`, `--dns-server` und `--insecure` für die Verbindung zum Proxy gelten. UDP-Probes nutzen keine Proxys.
 
 ### UDP
 

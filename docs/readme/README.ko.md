@@ -355,7 +355,7 @@ tcping db.example.com 5432 --proxy socks5://user:password@127.0.0.1:1080
 
 `ssh -D 1080 bastion.example.com`으로 SSH를 통한 SOCKS5 프록시를 간단히 열 수도 있습니다.
 
-프록시가 대상의 호스트 이름을 직접 해석하므로 `-r`과 `--resolve-every-probe`는 적용되지 않으며, `-4`, `-6`, `--dns-server`, `--insecure`는 프록시 연결에 적용됩니다. UDP 프로브는 프록시를 쓰지 않습니다.
+프록시가 대상의 호스트 이름을 직접 해석하므로 `-r`과 `--resolve-every-probe`는 `--proxy`와 함께 쓸 수 없으며, `-4`, `-6`, `--dns-server`, `--insecure`는 프록시 연결에 적용됩니다. UDP 프로브는 프록시를 쓰지 않습니다.
 
 ### UDP
 
