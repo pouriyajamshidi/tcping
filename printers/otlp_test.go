@@ -19,6 +19,42 @@ import (
 	"github.com/pouriyajamshidi/tcping/v3/stats"
 )
 
+// otlpTestPrinter creates an OTLPPrinter with a long send interval unless the
+// test asked for one, so the background ticker never races with manual flushes,
+// and closes its queue when the test ends.
+func otlpTestPrinter(t *testing.T, cfg Config) *OTLPPrinter {
+	t.Helper()
+
+	if cfg.SendInterval == 0 {
+		cfg.SendInterval = time.Hour
+	}
+
+	p, err := NewOTLPPrinter(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() {
+		captureStderr(t, p.queue.close)
+	})
+
+	return p
+}
+
+// otlpServer records the last payload sent to it, so a test can look at what
+// actually went over the wire.
+func otlpServer(t *testing.T, got *otlpPayload) *httptest.Server {
+	t.Helper()
+
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if err := json.Unmarshal(body, got); err != nil {
+			t.Errorf("the OTLP endpoint received invalid JSON: %v", err)
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+}
+
 func TestOTLPEndpoint(t *testing.T) {
 	tests := []struct {
 		given string
@@ -31,13 +67,19 @@ func TestOTLPEndpoint(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		p, err := NewOTLPPrinter(Config{OTLPURL: tt.given})
-		if err != nil {
-			t.Fatalf("NewOTLPPrinter(%q) returned %v", tt.given, err)
-		}
+		p := otlpTestPrinter(t, Config{OTLPURL: tt.given})
 
 		if p.endpoint != tt.want {
 			t.Errorf("NewOTLPPrinter(%q) endpoint = %q, want %q", tt.given, p.endpoint, tt.want)
+		}
+	}
+}
+
+func TestOTLPRejectsABadAddress(t *testing.T) {
+	for _, address := range []string{"http://local host:4318", "http:///v1/metrics", ""} {
+		if p, err := NewOTLPPrinter(Config{OTLPURL: address}); err == nil {
+			p.queue.close()
+			t.Errorf("expected an error for the address %q", address)
 		}
 	}
 }
@@ -67,10 +109,7 @@ func TestOTLPSendsTheGivenHeader(t *testing.T) {
 	}))
 	defer server.Close()
 
-	printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL, OTLPHeader: "X-Honeycomb-Team: secret: with colon"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL, OTLPHeader: "X-Honeycomb-Team: secret: with colon"})
 	printer.PrintProbeSuccess(otlpTestStats())
 	printer.queue.flush()
 
@@ -100,10 +139,7 @@ func TestOTLPAcceptsAny2xx(t *testing.T) {
 			}))
 			defer server.Close()
 
-			printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL})
-			if err != nil {
-				t.Fatal(err)
-			}
+			printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
 
 			stderr := captureStderr(t, func() {
 				printer.PrintProbeSuccess(otlpTestStats())
@@ -134,10 +170,7 @@ func TestOTLPReusesTheConnection(t *testing.T) {
 	server.Start()
 	defer server.Close()
 
-	printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
+	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
 
 	for range 3 {
 		printer.PrintProbeSuccess(otlpTestStats())
@@ -151,7 +184,8 @@ func TestOTLPReusesTheConnection(t *testing.T) {
 
 func TestOTLPRejectsABadHeader(t *testing.T) {
 	for _, header := range []string{"no colon here", ": no name"} {
-		if _, err := NewOTLPPrinter(Config{OTLPURL: "http://localhost:4318", OTLPHeader: header}); err == nil {
+		if p, err := NewOTLPPrinter(Config{OTLPURL: "http://localhost:4318", OTLPHeader: header}); err == nil {
+			p.queue.close()
 			t.Errorf("expected an error for the header %q", header)
 		}
 	}
@@ -160,21 +194,10 @@ func TestOTLPRejectsABadHeader(t *testing.T) {
 func TestOTLPPrintProbeSuccess(t *testing.T) {
 	var got otlpPayload
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-
-		if err := json.Unmarshal(body, &got); err != nil {
-			t.Errorf("the OTLP endpoint received invalid JSON: %v", err)
-		}
-
-		w.WriteHeader(http.StatusOK)
-	}))
+	server := otlpServer(t, &got)
 	defer server.Close()
 
-	printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
+	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
 	printer.PrintProbeSuccess(otlpTestStats())
 	printer.queue.flush()
 
@@ -204,19 +227,10 @@ func TestOTLPPrintProbeSuccess(t *testing.T) {
 func TestOTLPPrintProbeFailureHasNoRTT(t *testing.T) {
 	var got otlpPayload
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		if err := json.Unmarshal(body, &got); err != nil {
-			t.Errorf("the OTLP endpoint received invalid JSON: %v", err)
-		}
-		w.WriteHeader(http.StatusOK)
-	}))
+	server := otlpServer(t, &got)
 	defer server.Close()
 
-	printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
+	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
 	printer.PrintProbeFailure(otlpTestStats())
 	printer.queue.flush()
 
@@ -233,19 +247,10 @@ func TestOTLPPrintProbeFailureHasNoRTT(t *testing.T) {
 func TestOTLPUDPProbeSendsWhatItLearned(t *testing.T) {
 	var got otlpPayload
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		if err := json.Unmarshal(body, &got); err != nil {
-			t.Errorf("the OTLP endpoint received invalid JSON: %v", err)
-		}
-		w.WriteHeader(http.StatusOK)
-	}))
+	server := otlpServer(t, &got)
 	defer server.Close()
 
-	printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
+	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
 
 	s := otlpTestStats()
 	s.Protocol = config.UDP
@@ -292,19 +297,10 @@ func TestOTLPHTTPFullPageSendsTheDownload(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var got otlpPayload
 
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				body, _ := io.ReadAll(r.Body)
-				if err := json.Unmarshal(body, &got); err != nil {
-					t.Errorf("the OTLP endpoint received invalid JSON: %v", err)
-				}
-				w.WriteHeader(http.StatusOK)
-			}))
+			server := otlpServer(t, &got)
 			defer server.Close()
 
-			printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL})
-			if err != nil {
-				t.Fatal(err)
-			}
+			printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
 
 			s := otlpTestStats()
 			s.Protocol = config.HTTP
@@ -346,10 +342,7 @@ func TestOTLPHTTPFullPageSendsTheDownload(t *testing.T) {
 // An OTLP endpoint that is not there must not stop the probing, and every
 // failed send has to be reported, so an outage that lasts is never hidden.
 func TestOTLPKeepsGoingWhenUnreachable(t *testing.T) {
-	printer, err := NewOTLPPrinter(Config{OTLPURL: "http://127.0.0.1:1"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	printer := otlpTestPrinter(t, Config{OTLPURL: "http://127.0.0.1:1"})
 
 	stderr := captureStderr(t, func() {
 		for range 3 {
@@ -396,7 +389,7 @@ func TestOTLPProbesDoNotWaitOnASlowSend(t *testing.T) {
 	}))
 	defer server.Close()
 
-	printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL})
+	printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL, SendInterval: time.Hour})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -484,10 +477,7 @@ func TestOTLPSendsWhatItMissedOnceBack(t *testing.T) {
 	server := otlpStatusServer(t, []int{http.StatusServiceUnavailable}, &payloads)
 	defer server.Close()
 
-	printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
+	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
 
 	stderr := captureStderr(t, func() {
 		printer.PrintProbeFailure(otlpTestStats())
@@ -518,10 +508,7 @@ func TestOTLPDoesNotRetryARejectedSend(t *testing.T) {
 	server := otlpStatusServer(t, []int{http.StatusBadRequest}, &payloads)
 	defer server.Close()
 
-	printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL})
-	if err != nil {
-		t.Fatal(err)
-	}
+	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
 
 	captureStderr(t, func() {
 		printer.PrintProbeFailure(otlpTestStats())
@@ -545,7 +532,7 @@ func TestOTLPShutdownSendsWhatIsWaiting(t *testing.T) {
 	server := otlpStatusServer(t, nil, &payloads)
 	defer server.Close()
 
-	printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL})
+	printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL, SendInterval: time.Hour})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -581,26 +568,13 @@ func TestOTLPShutdownSendsWhatIsWaiting(t *testing.T) {
 func TestOTLPStatisticsRideAlongWithProbes(t *testing.T) {
 	var payloads []otlpPayload
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var got otlpPayload
-
-		body, _ := io.ReadAll(r.Body)
-		if err := json.Unmarshal(body, &got); err != nil {
-			t.Errorf("the OTLP endpoint received invalid JSON: %v", err)
-		}
-
-		payloads = append(payloads, got)
-		w.WriteHeader(http.StatusOK)
-	}))
+	server := otlpStatusServer(t, nil, &payloads)
 	defer server.Close()
 
-	printer, err := NewOTLPPrinter(Config{
+	printer := otlpTestPrinter(t, Config{
 		OTLPURL:       server.URL,
 		StatsInterval: 10 * time.Second,
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	hasSummary := func(p otlpPayload) bool {
 		for _, m := range p.ResourceMetrics[0].ScopeMetrics[0].Metrics {
@@ -637,10 +611,7 @@ func TestOTLPStatisticsRideAlongWithProbes(t *testing.T) {
 // The OTLP printer prints nothing after this line, so it is the only place
 // the user gets to see which address is being probed.
 func TestOTLPPrintStartShowsTheIP(t *testing.T) {
-	p, err := NewOTLPPrinter(Config{OTLPURL: "http://localhost:4318"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := otlpTestPrinter(t, Config{OTLPURL: "http://localhost:4318"})
 
 	s := otlpTestStats()
 	s.NameResolutionDuration = 12 * time.Millisecond
@@ -674,19 +645,10 @@ func TestOTLPPrintStartShowsTheIP(t *testing.T) {
 func TestOTLPSourceLabelIsOnEveryDataPoint(t *testing.T) {
 	var got otlpPayload
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		if err := json.Unmarshal(body, &got); err != nil {
-			t.Errorf("the OTLP endpoint received invalid JSON: %v", err)
-		}
-		w.WriteHeader(http.StatusOK)
-	}))
+	server := otlpServer(t, &got)
 	defer server.Close()
 
-	printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL, SourceLabel: "probe-1"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL, SourceLabel: "probe-1"})
 	printer.PrintProbeSuccess(otlpTestStats())
 	printer.queue.flush()
 
@@ -721,19 +683,10 @@ func TestOTLPSourceLabelIsOnEveryDataPoint(t *testing.T) {
 func TestOTLPResolvedIPHasItsOwnMetric(t *testing.T) {
 	var got otlpPayload
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		if err := json.Unmarshal(body, &got); err != nil {
-			t.Errorf("the OTLP endpoint received invalid JSON: %v", err)
-		}
-		w.WriteHeader(http.StatusOK)
-	}))
+	server := otlpServer(t, &got)
 	defer server.Close()
 
-	printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL, SourceLabel: "probe-1"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL, SourceLabel: "probe-1"})
 	printer.PrintProbeSuccess(otlpTestStats())
 	printer.queue.flush()
 
@@ -775,19 +728,10 @@ func TestOTLPResolvedIPHasItsOwnMetric(t *testing.T) {
 func TestOTLPStatisticsCarryTheWholeSummary(t *testing.T) {
 	var got otlpPayload
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		if err := json.Unmarshal(body, &got); err != nil {
-			t.Errorf("the OTLP endpoint received invalid JSON: %v", err)
-		}
-		w.WriteHeader(http.StatusOK)
-	}))
+	server := otlpServer(t, &got)
 	defer server.Close()
 
-	printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL, SourceLabel: "probe-1"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL, SourceLabel: "probe-1"})
 	printer.PrintStatistics(statisticsTestStats())
 	printer.queue.flush()
 
@@ -833,19 +777,10 @@ func TestOTLPStatisticsCarryTheWholeSummary(t *testing.T) {
 func TestOTLPStatisticsOmitWhatHasNotHappened(t *testing.T) {
 	var got otlpPayload
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		if err := json.Unmarshal(body, &got); err != nil {
-			t.Errorf("the OTLP endpoint received invalid JSON: %v", err)
-		}
-		w.WriteHeader(http.StatusOK)
-	}))
+	server := otlpServer(t, &got)
 	defer server.Close()
 
-	printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL, SourceLabel: "probe-1"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL, SourceLabel: "probe-1"})
 	printer.PrintStatistics(otlpTestStats())
 	printer.queue.flush()
 

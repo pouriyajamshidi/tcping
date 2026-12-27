@@ -95,6 +95,15 @@ func NewInfluxDBPrinter(cfg Config) (*InfluxDBPrinter, error) {
 		endpoint = "http://" + endpoint
 	}
 
+	parsed, err := url.Parse(endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("%q is not a valid address: %w", endpoint, err)
+	}
+
+	if parsed.Host == "" {
+		return nil, fmt.Errorf("%q has no host to send the metrics to", endpoint)
+	}
+
 	if !strings.HasSuffix(endpoint, influxDBWritePath) {
 		endpoint = strings.TrimSuffix(endpoint, "/") + influxDBWritePath
 	}

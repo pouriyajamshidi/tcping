@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -138,6 +139,15 @@ func NewOTLPPrinter(cfg Config) (*OTLPPrinter, error) {
 
 	if !strings.Contains(endpoint, "://") {
 		endpoint = "http://" + endpoint
+	}
+
+	parsed, err := url.Parse(endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("%q is not a valid address: %w", endpoint, err)
+	}
+
+	if parsed.Host == "" {
+		return nil, fmt.Errorf("%q has no host to send the metrics to", endpoint)
 	}
 
 	if !strings.HasSuffix(endpoint, otlpMetricsPath) {
@@ -419,22 +429,22 @@ func (p *OTLPPrinter) statisticsMetrics(s *stats.Statistics) []otlpMetric {
 		p.gauge("tcping_start_time_milliseconds", "ms", float64(s.StartTime.UnixMilli()), labels),
 		p.gauge("tcping_run_duration_seconds", "s", s.RuntimeSeconds(), labels),
 		p.counter("tcping_uptime_seconds_total", "s",
-			otlpPoint{Value: s.TotalUptime.Seconds(), Attributes: p.labels(s)},
+			otlpPoint{Value: s.TotalUptime.Seconds(), Attributes: labels},
 		),
 		p.counter("tcping_downtime_seconds_total", "s",
-			otlpPoint{Value: s.TotalDowntime.Seconds(), Attributes: p.labels(s)},
+			otlpPoint{Value: s.TotalDowntime.Seconds(), Attributes: labels},
 		),
 		p.counter("tcping_outages_total", "",
-			otlpPoint{Value: float64(s.TotalOutages), Attributes: p.labels(s)},
+			otlpPoint{Value: float64(s.TotalOutages), Attributes: labels},
 		),
 		p.counter("tcping_hostname_resolution_retries_total", "",
-			otlpPoint{Value: float64(s.RetriedHostnameLookups), Attributes: p.labels(s)},
+			otlpPoint{Value: float64(s.RetriedHostnameLookups), Attributes: labels},
 		),
 		p.counter("tcping_hostname_resolution_failures_total", "",
-			otlpPoint{Value: float64(s.FailedHostnameLookups), Attributes: p.labels(s)},
+			otlpPoint{Value: float64(s.FailedHostnameLookups), Attributes: labels},
 		),
 		p.counter("tcping_hostname_changes_total", "",
-			otlpPoint{Value: float64(s.HostnameChangeCount()), Attributes: p.labels(s)},
+			otlpPoint{Value: float64(s.HostnameChangeCount()), Attributes: labels},
 		),
 	}
 
