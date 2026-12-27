@@ -341,6 +341,16 @@ func TestValidateRejectsFlagsThatDoNotGoTogether(t *testing.T) {
 			want:  `invalid URL "http://::1:8086", an IPv6 address needs brackets, like "http://[::1]"`,
 		},
 		{
+			name:  "SOCKS proxy with an IPv6 address without brackets",
+			flags: flags{proxy: "socks5://2001:db8::1", intervalBetweenProbes: 1},
+			want:  `invalid URL "socks5://2001:db8::1", an IPv6 address needs brackets, like "socks5://[::1]"`,
+		},
+		{
+			name:  "HTTP proxy with a login and an IPv6 address without brackets",
+			flags: flags{proxy: "http://user:pass@::1:3128", intervalBetweenProbes: 1},
+			want:  `invalid URL "http://user:pass@::1:3128", an IPv6 address needs brackets, like "http://[::1]"`,
+		},
+		{
 			name:  "UDP server and JSON server at once",
 			flags: flags{udpServer: true, jsonServer: true, intervalBetweenProbes: 1},
 			want:  "only one of --udp-server and --json-server can be used",
@@ -471,6 +481,14 @@ func TestValidateAcceptsFlagsThatGoTogether(t *testing.T) {
 		{
 			name:  "OTLP address with an IPv4 address and a port",
 			flags: flags{otlpURL: "192.168.1.1:4318", statsInterval: 10, sendInterval: 5, maxUnsent: 10_000, intervalBetweenProbes: 1},
+		},
+		{
+			name:  "SOCKS proxy with an IPv6 address in brackets",
+			flags: flags{proxy: "socks5://user:pass@[2001:db8::1]:1080", intervalBetweenProbes: 1},
+		},
+		{
+			name:  "HTTP proxy with a hostname and a port",
+			flags: flags{proxy: "http://proxy.example.com:3128", intervalBetweenProbes: 1},
 		},
 		{
 			name:  "omitting statistics on terminal output",

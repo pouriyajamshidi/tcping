@@ -442,8 +442,8 @@ func (f *flags) validate() error {
 		return errors.New("only one of -j/--json-url, --sqlite, --csv, --otlp and --influxdb can be used")
 	}
 
-	// The scheme can be left out of these.
-	for _, address := range []string{f.jsonURL, f.otlpURL, f.influxDBURL} {
+	// All but the proxy work without a scheme too.
+	for _, address := range []string{f.proxy, f.jsonURL, f.otlpURL, f.influxDBURL} {
 		if !strings.Contains(address, "://") {
 			address = "http://" + address
 		}
