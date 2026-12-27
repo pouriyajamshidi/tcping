@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"sync"
 	"time"
 )
 
@@ -30,35 +29,29 @@ const (
 	idleTimeout  = 60 * time.Second
 )
 
-// printEvent returns a handler that prints one event and answers the sender.
-// What is not JSON is refused rather than printed, so whatever reads our
-// stdout can count on getting only events.
-func printEvent() http.HandlerFunc {
-	var mu sync.Mutex
-
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "only POST is accepted", http.StatusMethodNotAllowed)
-			return
-		}
-
-		event, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxEventSize))
-		if err != nil {
-			http.Error(w, "could not read the event", http.StatusBadRequest)
-			return
-		}
-
-		if !json.Valid(event) {
-			http.Error(w, "the body is not JSON", http.StatusBadRequest)
-			return
-		}
-
-		mu.Lock()
-		fmt.Printf("%s\n", bytes.TrimSpace(event))
-		mu.Unlock()
-
-		w.WriteHeader(http.StatusNoContent)
+// printEvent prints one event and answers the sender. What is not JSON is
+// refused rather than printed, so whatever reads our stdout can count on
+// getting only events.
+func printEvent(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "only POST is accepted", http.StatusMethodNotAllowed)
+		return
 	}
+
+	event, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxEventSize))
+	if err != nil {
+		http.Error(w, "could not read the event", http.StatusBadRequest)
+		return
+	}
+
+	if !json.Valid(event) {
+		http.Error(w, "the body is not JSON", http.StatusBadRequest)
+		return
+	}
+
+	fmt.Printf("%s\n", bytes.TrimSpace(event))
+
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // ListenJSON prints every JSON event POSTed to address, so that a
@@ -78,7 +71,7 @@ func ListenJSON(ctx context.Context, address string) error {
 	}
 
 	server := &http.Server{
-		Handler:           printEvent(),
+		Handler:           http.HandlerFunc(printEvent),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,

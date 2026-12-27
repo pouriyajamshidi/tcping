@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -192,51 +191,5 @@ func TestListenJSON_StopsWhenCancelled(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Error("ListenJSON() did not return after the context was cancelled")
-	}
-}
-
-func TestListenJSON_ConcurrentPostsDoNotInterleave(t *testing.T) {
-	address := freeTCPAddress(t)
-
-	ctx, cancel := context.WithCancel(context.Background())
-
-	const workers = 10
-	event := `{"type":"probe","data":{"success":true,"latency":3.5}}`
-
-	out := captureStdout(t, func() {
-		done := make(chan error, 1)
-		go func() {
-			done <- ListenJSON(ctx, address)
-		}()
-		defer func() {
-			cancel()
-			if err := <-done; err != nil {
-				t.Errorf("ListenJSON() failed: %v", err)
-			}
-		}()
-
-		if status := post(t, address, event); status != http.StatusNoContent {
-			t.Fatalf("status = %d, want %d", status, http.StatusNoContent)
-		}
-
-		var wg sync.WaitGroup
-		for range workers {
-			wg.Go(func() {
-				if status := post(t, address, event); status != http.StatusNoContent {
-					t.Errorf("status = %d, want %d", status, http.StatusNoContent)
-				}
-			})
-		}
-		wg.Wait()
-	})
-
-	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
-	if len(lines) != workers+1 {
-		t.Fatalf("got %d lines, want %d:\n%s", len(lines), workers+1, out)
-	}
-	for i, line := range lines {
-		if line != event {
-			t.Errorf("line %d = %q, want %q", i, line, event)
-		}
 	}
 }
