@@ -234,6 +234,7 @@ func TestProxyAddress(t *testing.T) {
 		{proxy: "https://127.0.0.1", want: "127.0.0.1:443"},
 		{proxy: "socks5://[::1]", want: "[::1]:1080"},
 		{proxy: "socks5h://[::1]", want: "[::1]:1080"},
+		{proxy: "http://127.0.0.1:0", wantErr: true},
 		{proxy: "http://127.0.0.1:99999", wantErr: true},
 	}
 

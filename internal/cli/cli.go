@@ -11,7 +11,6 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
-	"strconv"
 	"time"
 
 	"github.com/pouriyajamshidi/tcping/v3/config"
@@ -64,12 +63,12 @@ func proxyAddress(resolver *dns.Resolver, proxy *url.URL) (netip.AddrPort, error
 		port = map[string]string{"http": "80", "https": "443", "socks5": "1080", "socks5h": "1080"}[proxy.Scheme]
 	}
 
-	portNumber, err := strconv.ParseUint(port, 10, 16)
+	portNumber, err := convertAndValidatePort(port)
 	if err != nil {
 		return netip.AddrPort{}, fmt.Errorf("invalid proxy port %q", port)
 	}
 
-	return netip.AddrPortFrom(ip, uint16(portNumber)), nil
+	return netip.AddrPortFrom(ip, portNumber), nil
 }
 
 // ProcessUserInput turns the command line into the settings for a run:
