@@ -440,7 +440,7 @@ Las opciones pueden ir antes o después del destino, con uno o dos guiones (`-c 
 | ------------------------- | -------------- | ---------------------------------------------------------------------------- |
 | `-r <n>`                  | nunca          | Volver a resolver el nombre de host tras `<n>` fallos seguidos               |
 | `--resolve-every-probe`   |                | Resolver el nombre de host antes de cada sondeo (tiene prioridad sobre `-r`) |
-| `--dns-server <IP>`       | el del sistema | Servidor DNS propio (`IP` o `IP:port`, por ejemplo `1.1.1.1:53`)             |
+| `--dns-server <IP>`       | el del sistema | Servidor DNS propio (`IP`, `IP:port` o `[IPv6]:port`)                        |
 | `--dns-timeout <seconds>` | `2`            | Tiempo de espera de la consulta DNS (`0` para infinito)                      |
 
 ### Salida en el terminal

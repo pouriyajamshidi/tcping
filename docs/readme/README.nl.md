@@ -440,7 +440,7 @@ Flags kunnen voor of na het doel staan, met één of twee streepjes (`-c 5` en `
 | ------------------------- | --------------- | -------------------------------------------------------- |
 | `-r <n>`                  | nooit           | Hostnaam opnieuw opzoeken na `<n>` mislukkingen op rij   |
 | `--resolve-every-probe`   |                 | Hostnaam vóór elke probe opzoeken (gaat voor `-r`)       |
-| `--dns-server <IP>`       | van het systeem | Eigen DNS-server (`IP` of `IP:port`, bijv. `1.1.1.1:53`) |
+| `--dns-server <IP>`       | van het systeem | Eigen DNS-server (`IP`, `IP:port` of `[IPv6]:port`)      |
 | `--dns-timeout <seconds>` | `2`             | Timeout voor het opzoeken in DNS (`0` voor oneindig)     |
 
 ### Terminaluitvoer

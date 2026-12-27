@@ -440,7 +440,7 @@ Flags können vor oder nach dem Ziel stehen, mit einem oder zwei Bindestrichen (
 | ------------------------- | ---------- | ------------------------------------------------------------ |
 | `-r <n>`                  | nie        | Hostnamen nach `<n>` Fehlschlägen in Folge erneut auflösen   |
 | `--resolve-every-probe`   |            | Hostnamen vor jeder Probe auflösen (hat Vorrang vor `-r`)    |
-| `--dns-server <IP>`       | systemweit | Eigener DNS-Server (`IP` oder `IP:port`, z. B. `1.1.1.1:53`) |
+| `--dns-server <IP>`       | systemweit | Eigener DNS-Server (`IP`, `IP:port` oder `[IPv6]:port`)      |
 | `--dns-timeout <seconds>` | `2`        | Timeout der DNS-Abfrage (`0` für unendlich)                  |
 
 ### Terminalausgabe

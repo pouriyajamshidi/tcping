@@ -440,7 +440,7 @@ Les options peuvent être placées avant ou après la cible, avec un ou deux tir
 | ------------------------- | ---------- | ------------------------------------------------------------------ |
 | `-r <n>`                  | jamais     | Résoudre à nouveau le nom d'hôte après `<n>` échecs consécutifs    |
 | `--resolve-every-probe`   |            | Résoudre le nom d'hôte avant chaque sonde (a priorité sur `-r`)    |
-| `--dns-server <IP>`       | du système | Serveur DNS personnalisé (`IP` ou `IP:port`, par ex. `1.1.1.1:53`) |
+| `--dns-server <IP>`       | du système | Serveur DNS personnalisé (`IP`, `IP:port` ou `[IPv6]:port`)        |
 | `--dns-timeout <seconds>` | `2`        | Délai d'attente de la résolution DNS (`0` pour infini)             |
 
 ### Sortie du terminal
