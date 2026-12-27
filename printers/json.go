@@ -68,7 +68,7 @@ type jsonProbe struct {
 	IP          string  `json:"ipAddress,omitempty"`
 	Port        uint16  `json:"port"`
 	Success     bool    `json:"success"`
-	Latency     float32 `json:"latency,omitempty"`
+	Latency     float64 `json:"latency,omitempty"`
 	Source      string  `json:"sourceAddress,omitempty"`
 	Connections uint    `json:"connections"`
 	// How long the target had been up, or down, when this probe ended it.
@@ -193,10 +193,10 @@ type jsonStatistics struct {
 	HostnameResolveRetries  uint                 `json:"hostnameResolveRetries,omitempty"`
 	HostnameResolveFailures uint                 `json:"hostnameResolveFailures,omitempty"`
 	HostnameChanges         []jsonHostnameChange `json:"hostnameChanges,omitempty"`
-	LatencyMin              float32              `json:"latencyMin,omitempty"`
-	LatencyAvg              float32              `json:"latencyAvg,omitempty"`
-	LatencyMax              float32              `json:"latencyMax,omitempty"`
-	LatencyStdDev           float32              `json:"latencyStdDev,omitempty"`
+	LatencyMin              float64              `json:"latencyMin,omitempty"`
+	LatencyAvg              float64              `json:"latencyAvg,omitempty"`
+	LatencyMax              float64              `json:"latencyMax,omitempty"`
+	LatencyStdDev           float64              `json:"latencyStdDev,omitempty"`
 	StartTime               string               `json:"startTime"`
 	EndTime                 string               `json:"endTime,omitempty"`
 	Duration                string               `json:"duration"`
@@ -234,61 +234,41 @@ func (p *JSONPrinter) PrintNameResolutionDuration(s *stats.Statistics) {
 
 // PrintProbeSuccess emits a successful probe.
 func (p *JSONPrinter) PrintProbeSuccess(s *stats.Statistics) {
-	hostname := s.Hostname
-	if s.DestIsIP {
-		hostname = ""
-	}
-
-	data := jsonProbe{
-		Hostname:    hostname,
-		IP:          s.IPStr(),
-		Port:        s.Port,
-		Success:     true,
-		Latency:     float32(rttOf(s.LatestRTT)),
-		Connections: s.OngoingSuccessfulProbes,
-		HTTP:        newJSONHTTP(s),
-		UDP:         newJSONUDP(s),
-	}
-
-	if s.EndedDowntime != 0 {
-		data.EndedDowntime = s.EndedDowntimeDuration()
-	}
-
-	if s.ResolvedThisProbe {
-		data.NameResolutionDuration = s.NameResolutionDurationStr()
-	}
-
-	if p.cfg.WithTimestamp {
-		data.Timestamp = s.CurrentTimestamp()
-	}
-
-	if p.cfg.WithSourceAddress && s.SourceAddr() != "" {
-		data.Source = s.SourceAddr()
-	}
-
-	p.encode("probe", data)
+	p.printProbe(s, true)
 }
 
 // PrintProbeFailure emits a failed probe.
 func (p *JSONPrinter) PrintProbeFailure(s *stats.Statistics) {
+	p.printProbe(s, false)
+}
+
+func (p *JSONPrinter) printProbe(s *stats.Statistics, succeeded bool) {
 	hostname := s.Hostname
 	if s.DestIsIP {
 		hostname = ""
 	}
 
 	data := jsonProbe{
-		Hostname:    hostname,
-		IP:          s.IPStr(),
-		Port:        s.Port,
-		Success:     false,
-		Connections: s.OngoingUnsuccessfulProbes,
-		Reason:      s.FailureReason,
-		HTTP:        newJSONHTTP(s),
-		UDP:         newJSONUDP(s),
+		Hostname: hostname,
+		IP:       s.IPStr(),
+		Port:     s.Port,
+		Success:  succeeded,
+		HTTP:     newJSONHTTP(s),
+		UDP:      newJSONUDP(s),
 	}
 
-	if s.EndedUptime != 0 {
-		data.EndedUptime = s.EndedUptimeDuration()
+	if succeeded {
+		data.Latency = rttOf(s.LatestRTT)
+		data.Connections = s.OngoingSuccessfulProbes
+		if s.EndedDowntime != 0 {
+			data.EndedDowntime = s.EndedDowntimeDuration()
+		}
+	} else {
+		data.Connections = s.OngoingUnsuccessfulProbes
+		data.Reason = s.FailureReason
+		if s.EndedUptime != 0 {
+			data.EndedUptime = s.EndedUptimeDuration()
+		}
 	}
 
 	if s.ResolvedThisProbe {
@@ -361,10 +341,10 @@ func (p *JSONPrinter) PrintStatistics(s *stats.Statistics) {
 	}
 
 	if s.TotalSuccessfulProbes > 0 {
-		data.LatencyMin = s.RTTResults.Min
-		data.LatencyAvg = s.RTTResults.Average
-		data.LatencyMax = s.RTTResults.Max
-		data.LatencyStdDev = s.RTTResults.StdDev
+		data.LatencyMin = rttOf(s.RTTResults.Min)
+		data.LatencyAvg = rttOf(s.RTTResults.Average)
+		data.LatencyMax = rttOf(s.RTTResults.Max)
+		data.LatencyStdDev = rttOf(s.RTTResults.StdDev)
 	}
 
 	if !s.EndTime.IsZero() {

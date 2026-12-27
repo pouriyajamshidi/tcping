@@ -14,22 +14,6 @@ import (
 	"github.com/pouriyajamshidi/tcping/v3/stats"
 )
 
-// jsonTestStats is a probe against a hostname that succeeded in 3.5 ms.
-// Tests change only the fields they care about.
-func jsonTestStats() *stats.Statistics {
-	return &stats.Statistics{
-		Hostname:                  "example.com",
-		IP:                        netip.MustParseAddr("93.184.216.34"),
-		Port:                      443,
-		Protocol:                  config.TCP,
-		LatestRTT:                 3.5,
-		OngoingSuccessfulProbes:   2,
-		OngoingUnsuccessfulProbes: 5,
-		NameResolutionDuration:    12 * time.Millisecond,
-		StartTime:                 time.Now(),
-	}
-}
-
 // jsonTestPrinter creates a printer for a test, failing the test if the
 // config it was given is not one a printer can be built from.
 func jsonTestPrinter(t *testing.T, cfg Config) *JSONPrinter {
@@ -125,7 +109,7 @@ func wantNoFields(t *testing.T, data map[string]any, keys ...string) {
 func TestJSONPrintStart(t *testing.T) {
 	t.Run("hostname target reports its resolution time", func(t *testing.T) {
 		eventType, data := printOneJSONEvent(t, Config{}, func(p *JSONPrinter) {
-			p.PrintStart(jsonTestStats())
+			p.PrintStart(testStats())
 		})
 
 		if eventType != "start" {
@@ -141,7 +125,7 @@ func TestJSONPrintStart(t *testing.T) {
 	})
 
 	t.Run("IP target has no resolution time", func(t *testing.T) {
-		s := jsonTestStats()
+		s := testStats()
 		s.DestIsIP = true
 
 		_, data := printOneJSONEvent(t, Config{}, func(p *JSONPrinter) {
@@ -153,12 +137,12 @@ func TestJSONPrintStart(t *testing.T) {
 
 	t.Run("names the proxy only when there is one", func(t *testing.T) {
 		_, data := printOneJSONEvent(t, Config{}, func(p *JSONPrinter) {
-			p.PrintStart(jsonTestStats())
+			p.PrintStart(testStats())
 		})
 
 		wantNoFields(t, data, "proxy")
 
-		s := jsonTestStats()
+		s := testStats()
 		s.Proxy = "http://proxy.example.com:3128"
 
 		_, data = printOneJSONEvent(t, Config{}, func(p *JSONPrinter) {
@@ -171,7 +155,7 @@ func TestJSONPrintStart(t *testing.T) {
 
 func TestJSONPrintProbeSuccess(t *testing.T) {
 	eventType, data := printOneJSONEvent(t, Config{}, func(p *JSONPrinter) {
-		p.PrintProbeSuccess(jsonTestStats())
+		p.PrintProbeSuccess(testStats())
 	})
 
 	if eventType != "probe" {
@@ -192,7 +176,7 @@ func TestJSONPrintProbeSuccess(t *testing.T) {
 
 func TestJSONPrintProbeFailure(t *testing.T) {
 	_, data := printOneJSONEvent(t, Config{}, func(p *JSONPrinter) {
-		p.PrintProbeFailure(jsonTestStats())
+		p.PrintProbeFailure(testStats())
 	})
 
 	wantFields(t, data, map[string]any{
@@ -207,7 +191,7 @@ func TestJSONPrintProbeFailure(t *testing.T) {
 // The IP is already in its own field, so repeating it as the hostname would
 // only be noise.
 func TestJSONProbeLeavesHostnameOutForIPTarget(t *testing.T) {
-	s := jsonTestStats()
+	s := testStats()
 	s.DestIsIP = true
 
 	_, data := printOneJSONEvent(t, Config{}, func(p *JSONPrinter) {
@@ -218,7 +202,7 @@ func TestJSONProbeLeavesHostnameOutForIPTarget(t *testing.T) {
 }
 
 func TestJSONProbeTimestampAndSourceAddress(t *testing.T) {
-	s := jsonTestStats()
+	s := testStats()
 	s.LocalAddr = &net.TCPAddr{IP: net.ParseIP("192.168.1.10"), Port: 4321}
 
 	cfg := Config{WithTimestamp: true, WithSourceAddress: true}
@@ -243,7 +227,7 @@ func TestJSONProbeTimestampAndSourceAddress(t *testing.T) {
 }
 
 func TestJSONProbeUDPDetails(t *testing.T) {
-	s := jsonTestStats()
+	s := testStats()
 	s.Protocol = config.UDP
 	s.UDP = stats.UDPInfo{ProbeNumber: 7, Echoed: true, ReplySize: 12}
 
@@ -266,7 +250,7 @@ func TestJSONProbeUDPDetails(t *testing.T) {
 
 func TestJSONProbeHTTPDetails(t *testing.T) {
 	https := func() *stats.Statistics {
-		s := jsonTestStats()
+		s := testStats()
 		s.Protocol = config.HTTPS
 		s.HTTP = stats.HTTPInfo{
 			StatusCode:      200,
@@ -361,7 +345,7 @@ func TestJSONProbeHTTPDetails(t *testing.T) {
 }
 
 func TestJSONPrintStatistics(t *testing.T) {
-	s := jsonTestStats()
+	s := testStats()
 	s.TotalSuccessfulProbes = 3
 	s.TotalUnsuccessfulProbes = 1
 	s.LastSuccessfulProbe = time.Now()
@@ -411,7 +395,8 @@ func TestJSONPrintStatistics(t *testing.T) {
 // A run that never succeeded has no latencies to report, and a run that is
 // still going has not ended yet.
 func TestJSONStatisticsLeavesOutWhatDidNotHappen(t *testing.T) {
-	s := jsonTestStats()
+	s := testStats()
+	s.TotalSuccessfulProbes = 0
 	s.TotalUnsuccessfulProbes = 2
 	s.DestIsIP = true
 
@@ -436,7 +421,7 @@ func TestJSONStatisticsLeavesOutWhatDidNotHappen(t *testing.T) {
 }
 
 func TestJSONStatisticsHostnameChanges(t *testing.T) {
-	s := jsonTestStats()
+	s := testStats()
 	s.HostnameChanges = []stats.HostnameChange{
 		{Addr: netip.MustParseAddr("93.184.216.34"), When: time.Now(), Duration: 12 * time.Millisecond},
 		{Addr: netip.MustParseAddr("93.184.216.35"), When: time.Now(), Duration: 9 * time.Millisecond},
@@ -463,7 +448,7 @@ func TestJSONStatisticsHostnameChanges(t *testing.T) {
 }
 
 func TestJSONSimpleEvents(t *testing.T) {
-	s := jsonTestStats()
+	s := testStats()
 	s.EndedDowntime = 2 * time.Second
 	s.EndedUptime = 5 * time.Second
 
@@ -521,7 +506,7 @@ func TestJSONSimpleEvents(t *testing.T) {
 // Every event has to be on a line of its own so the output can be piped
 // into something that reads it a line at a time.
 func TestJSONPrintsOneEventPerLine(t *testing.T) {
-	s := jsonTestStats()
+	s := testStats()
 
 	out := captureStdout(t, func() {
 		p := jsonTestPrinter(t, Config{})
@@ -547,7 +532,7 @@ func TestJSONPrintsOneEventPerLine(t *testing.T) {
 // so the name of the machine that probed has to be on every event rather
 // than only on the one that opened the run.
 func TestJSONEventsCarryTheSourceLabel(t *testing.T) {
-	s := jsonTestStats()
+	s := testStats()
 
 	events := jsonEvents(t, Config{SourceLabel: "paris"}, func(p *JSONPrinter) {
 		p.PrintStart(s)
@@ -573,7 +558,7 @@ func TestJSONEventsCarryTheSourceLabel(t *testing.T) {
 // that never left it.
 func TestJSONEventsLeaveOutAnEmptySourceLabel(t *testing.T) {
 	events := jsonEvents(t, Config{}, func(p *JSONPrinter) {
-		p.PrintStart(jsonTestStats())
+		p.PrintStart(testStats())
 	})
 
 	if _, found := events[0]["source"]; found {
@@ -583,7 +568,7 @@ func TestJSONEventsLeaveOutAnEmptySourceLabel(t *testing.T) {
 
 func TestJSONPrettyPrint(t *testing.T) {
 	out := captureStdout(t, func() {
-		jsonTestPrinter(t, Config{PrettyJSON: true}).PrintStart(jsonTestStats())
+		jsonTestPrinter(t, Config{PrettyJSON: true}).PrintStart(testStats())
 	})
 
 	if !strings.Contains(out, "\n\t\"type\"") {
@@ -595,7 +580,7 @@ func TestJSONPrettyPrint(t *testing.T) {
 // same event PrintStatistics does.
 func TestJSONShutdownPrintsStatistics(t *testing.T) {
 	eventType, _ := printOneJSONEvent(t, Config{}, func(p *JSONPrinter) {
-		p.Shutdown(jsonTestStats())
+		p.Shutdown(testStats())
 	})
 
 	if eventType != "statistics" {
@@ -606,10 +591,33 @@ func TestJSONShutdownPrintsStatistics(t *testing.T) {
 // With --no-stats, exiting emits no event at all.
 func TestJSONShutdownOmitsStatistics(t *testing.T) {
 	events := jsonEvents(t, Config{OmitStatistics: true}, func(p *JSONPrinter) {
-		p.Shutdown(jsonTestStats())
+		p.Shutdown(testStats())
 	})
 
 	if len(events) != 0 {
 		t.Errorf("printed %d events, want 0", len(events))
 	}
+}
+
+// Latency numbers are rounded to three decimals so float32 widening does not
+// turn 2.1 into 2.0999999046325684 in the JSON output.
+func TestJSONLatencyRounding(t *testing.T) {
+	s := testStats()
+	s.LatestRTT = 2.1
+	s.RTTResults = stats.RTTResult{Min: 1.1, Average: 2.1, Max: 3.1, StdDev: 0.1234}
+
+	_, probeData := printOneJSONEvent(t, Config{}, func(p *JSONPrinter) {
+		p.PrintProbeSuccess(s)
+	})
+	wantFields(t, probeData, map[string]any{"latency": 2.1})
+
+	_, statsData := printOneJSONEvent(t, Config{}, func(p *JSONPrinter) {
+		p.PrintStatistics(s)
+	})
+	wantFields(t, statsData, map[string]any{
+		"latencyMin":    1.1,
+		"latencyAvg":    2.1,
+		"latencyMax":    3.1,
+		"latencyStdDev": 0.123,
+	})
 }
