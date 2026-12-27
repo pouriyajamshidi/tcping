@@ -12,3 +12,15 @@ Pull requests are welcome to solve bugs, add new features and also to help me wi
 8. Create a pull request
 
 Please make sure to only work on a specific issue on your pull request and not address two or more tickets in one PR. This will help me to review your pull request easier and also contributes to a cleaner git history.
+
+Unless you are fixing a tiny issue, please open an issue first to discuss it before starting work.
+
+## Simulating a bad network
+
+To test your changes against latency, packet loss, or a blocked host, `tools/netcond.sh` can add those conditions and clear them afterwards:
+
+```bash
+sudo ./tools/netcond.sh delay 1.1.1.1 800ms 200ms 30
+sudo ./tools/netcond.sh loss 1.1.1.1 40
+sudo ./tools/netcond.sh clear
+```
