@@ -122,6 +122,17 @@ func (p *Runner) resolveHostname(ctx context.Context) bool {
 	return true
 }
 
+// Windows has its own numbers for these errors, and Go does not treat them as
+// equal to syscall.ECONNREFUSED and the like. No other system uses numbers
+// this high, so they are safe to check for everywhere.
+const (
+	windowsNetworkUnreachable = syscall.Errno(10051)
+	windowsReset              = syscall.Errno(10054)
+	windowsTimedOut           = syscall.Errno(10060)
+	windowsRefused            = syscall.Errno(10061)
+	windowsHostUnreachable    = syscall.Errno(10065)
+)
+
 // failureReason says in a few words why a probe failed. Go's errors repeat
 // what the probe line already says, such as the URL and the addresses, so the
 // common ones become one of the stats.Failure words, and anything else is
@@ -139,15 +150,15 @@ func failureReason(err error) string {
 		return stats.FailureCertificateWrongName
 	case errors.As(err, &unknownAuthority):
 		return stats.FailureCertificateUntrusted
-	case errors.Is(err, syscall.ECONNREFUSED):
+	case errors.Is(err, syscall.ECONNREFUSED), errors.Is(err, windowsRefused):
 		return stats.FailureRefused
-	case errors.Is(err, syscall.ECONNRESET):
+	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, windowsReset):
 		return stats.FailureReset
-	case errors.Is(err, syscall.ENETUNREACH):
+	case errors.Is(err, syscall.ENETUNREACH), errors.Is(err, windowsNetworkUnreachable):
 		return stats.FailureNetworkUnreachable
-	case errors.Is(err, syscall.EHOSTUNREACH):
+	case errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, windowsHostUnreachable):
 		return stats.FailureHostUnreachable
-	case errors.As(err, &netErr) && netErr.Timeout():
+	case errors.As(err, &netErr) && netErr.Timeout(), errors.Is(err, windowsTimedOut):
 		return stats.FailureTimedOut
 	}
 

@@ -338,6 +338,11 @@ func TestFailureReason(t *testing.T) {
 		{name: "no route to the network", err: dialErr(syscall.ENETUNREACH), want: "network unreachable"},
 		{name: "no route to the host", err: dialErr(syscall.EHOSTUNREACH), want: "host unreachable"},
 		{name: "HTTP client timeout", err: getErr(context.DeadlineExceeded), want: "timed out"},
+		{name: "refused on Windows", err: dialErr(syscall.Errno(10061)), want: "connection refused"},
+		{name: "reset on Windows", err: getErr(&net.OpError{Op: "read", Err: &os.SyscallError{Syscall: "wsarecv", Err: syscall.Errno(10054)}}), want: "connection reset"},
+		{name: "no route to the network on Windows", err: dialErr(syscall.Errno(10051)), want: "network unreachable"},
+		{name: "no route to the host on Windows", err: dialErr(syscall.Errno(10065)), want: "host unreachable"},
+		{name: "Windows gave up connecting", err: dialErr(syscall.Errno(10060)), want: "timed out"},
 		{name: "anything else is unwrapped", err: dialErr(syscall.EINVAL), want: "invalid argument"},
 		{
 			name: "our own errors stay as they are",
