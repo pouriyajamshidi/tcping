@@ -83,14 +83,14 @@ func localAddrForDial(network, address string, networkInterface nic.NetworkInter
 	}
 
 	localIP := networkInterface.LocalIPFor(server.Addr())
-	if localIP == nil {
+	if !localIP.IsValid() {
 		return nil
 	}
 
 	if strings.HasPrefix(network, "tcp") {
-		return &net.TCPAddr{IP: localIP}
+		return &net.TCPAddr{IP: localIP.AsSlice()}
 	}
-	return &net.UDPAddr{IP: localIP}
+	return &net.UDPAddr{IP: localIP.AsSlice()}
 }
 
 // createDNSResolver creates a new net.Resolver that sends every lookup to
@@ -155,9 +155,9 @@ func selectRandomIP(ipAddrs []netip.Addr, networkInterface nic.NetworkInterface)
 	wantIPv4 := ipAddrs[0].Is4()
 	if networkInterface.Use {
 		switch {
-		case networkInterface.SourceIPv4 != nil && networkInterface.SourceIPv6 == nil:
+		case networkInterface.SourceIPv4.IsValid() && !networkInterface.SourceIPv6.IsValid():
 			wantIPv4 = true
-		case networkInterface.SourceIPv6 != nil && networkInterface.SourceIPv4 == nil:
+		case networkInterface.SourceIPv6.IsValid() && !networkInterface.SourceIPv4.IsValid():
 			wantIPv4 = false
 		default:
 			// It has both, so the first address decides.

@@ -612,7 +612,7 @@ func TestHTTPing_InterfaceWithoutMatchingFamily(t *testing.T) {
 
 	h, ip := httpingFor(t, srv, "/")
 	// IPv6 only, while the test server listens on IPv4.
-	h.networkInterface = nic.NetworkInterface{Use: true, SourceIPv6: netip.MustParseAddr("::1").AsSlice()}
+	h.networkInterface = nic.NetworkInterface{Use: true, SourceIPv6: netip.MustParseAddr("::1")}
 
 	if _, err := h.Ping(context.Background(), ip); err == nil {
 		t.Error("Ping() succeeded, want it to fail when the interface has no address of the target's family")

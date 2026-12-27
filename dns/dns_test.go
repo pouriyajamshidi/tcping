@@ -159,7 +159,7 @@ func TestCreateDNSResolver_NoOverride(t *testing.T) {
 // probes do.
 func TestCreateDNSResolver_BindsToSourceIP(t *testing.T) {
 	sourceIP := net.ParseIP("127.0.0.1")
-	networkInterface := nic.NetworkInterface{Use: true, SourceIPv4: sourceIP}
+	networkInterface := nic.NetworkInterface{Use: true, SourceIPv4: netip.MustParseAddr("127.0.0.1")}
 
 	t.Run("tcp", func(t *testing.T) {
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -222,7 +222,7 @@ func TestCreateDNSResolver_IgnoresMismatchedSourceIPFamily(t *testing.T) {
 	defer ln.Close()
 
 	ipv6SourceIP := net.ParseIP("::1")
-	networkInterface := nic.NetworkInterface{Use: true, SourceIPv6: ipv6SourceIP}
+	networkInterface := nic.NetworkInterface{Use: true, SourceIPv6: netip.MustParseAddr("::1")}
 	resolver := createDNSResolver("", 2*time.Second, networkInterface)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -245,8 +245,8 @@ func TestCreateDNSResolver_IgnoresMismatchedSourceIPFamily(t *testing.T) {
 func TestCreateDNSResolver_PicksMatchingFamilyFromDualStackInterface(t *testing.T) {
 	networkInterface := nic.NetworkInterface{
 		Use:        true,
-		SourceIPv4: net.ParseIP("127.0.0.1"),
-		SourceIPv6: net.ParseIP("::1"),
+		SourceIPv4: netip.MustParseAddr("127.0.0.1"),
+		SourceIPv6: netip.MustParseAddr("::1"),
 	}
 
 	ln, err := net.Listen("tcp6", "[::1]:0")
@@ -528,9 +528,9 @@ func TestSelectRandomIP(t *testing.T) {
 // IPv6 address, while a hostname with several addresses in that family is
 // still spread over all of them.
 func TestSelectRandomIP_StaysInOneFamily(t *testing.T) {
-	ipv4Only := nic.NetworkInterface{Use: true, SourceIPv4: net.ParseIP("192.0.2.10")}
-	ipv6Only := nic.NetworkInterface{Use: true, SourceIPv6: net.ParseIP("2001:db8::10")}
-	bothFamilies := nic.NetworkInterface{Use: true, SourceIPv4: net.ParseIP("192.0.2.10"), SourceIPv6: net.ParseIP("2001:db8::10")}
+	ipv4Only := nic.NetworkInterface{Use: true, SourceIPv4: netip.MustParseAddr("192.0.2.10")}
+	ipv6Only := nic.NetworkInterface{Use: true, SourceIPv6: netip.MustParseAddr("2001:db8::10")}
+	bothFamilies := nic.NetworkInterface{Use: true, SourceIPv4: netip.MustParseAddr("192.0.2.10"), SourceIPv6: netip.MustParseAddr("2001:db8::10")}
 
 	tests := []struct {
 		name             string

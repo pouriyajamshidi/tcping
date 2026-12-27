@@ -11,18 +11,18 @@ import (
 
 // NetworkInterface represents a network interface used for connecting to the target.
 type NetworkInterface struct {
-	SourceIPv4 net.IP // Source IPv4 address to use for outgoing connections, if the interface has one.
-	SourceIPv6 net.IP // Source IPv6 address to use for outgoing connections, if the interface has one.
-	Use        bool   // Flag indicating whether to use this network interface.
+	SourceIPv4 netip.Addr // Source IPv4 address to use for outgoing connections, zero if the interface has none.
+	SourceIPv6 netip.Addr // Source IPv6 address to use for outgoing connections, zero if the interface has none.
+	Use        bool       // Flag indicating whether to use this network interface.
 }
 
 // LocalIPFor returns the local IP address that should be used to source a
-// connection to target, or nil if this interface has no address of
-// target's family (e.g. an IPv4-only interface asked to source an IPv6
-// connection). Callers should treat a nil result as "this interface can't
-// reach a target of this family" rather than use an unrelated
+// connection to target, or the zero netip.Addr if this interface has no
+// address of target's family (e.g. an IPv4-only interface asked to source an
+// IPv6 connection). Callers should treat a result that is not valid as "this
+// interface can't reach a target of this family" rather than use an unrelated
 // interface without telling anyone.
-func (n NetworkInterface) LocalIPFor(target netip.Addr) net.IP {
+func (n NetworkInterface) LocalIPFor(target netip.Addr) netip.Addr {
 	if target.Is4() || target.Is4In6() {
 		return n.SourceIPv4
 	}
@@ -64,11 +64,15 @@ func NewNetworkInterface(
 			return NetworkInterface{}, fmt.Errorf("IP address %s is not assigned to any interfaces", sourceAddress)
 		}
 
+		// Always works, ParseIP only hands back addresses of a valid length.
+		sourceIP, _ := netip.AddrFromSlice(interfaceAddress)
+		sourceIP = sourceIP.Unmap()
+
 		ni := NetworkInterface{Use: true}
-		if interfaceAddress.To4() != nil {
-			ni.SourceIPv4 = interfaceAddress
+		if sourceIP.Is4() {
+			ni.SourceIPv4 = sourceIP
 		} else {
-			ni.SourceIPv6 = interfaceAddress
+			ni.SourceIPv6 = sourceIP
 		}
 		return ni, nil
 	}
@@ -99,14 +103,14 @@ func NewNetworkInterface(
 		netIPAddr = netIPAddr.Unmap()
 
 		switch {
-		case netIPAddr.Is4() && !useIPv6 && ni.SourceIPv4 == nil:
-			ni.SourceIPv4 = ip.IP
+		case netIPAddr.Is4() && !useIPv6 && !ni.SourceIPv4.IsValid():
+			ni.SourceIPv4 = netIPAddr
 
-		case netIPAddr.Is6() && !useIPv4 && ni.SourceIPv6 == nil:
+		case netIPAddr.Is6() && !useIPv4 && !ni.SourceIPv6.IsValid():
 			if netIPAddr.IsLinkLocalUnicast() {
 				continue
 			}
-			ni.SourceIPv6 = ip.IP
+			ni.SourceIPv6 = netIPAddr
 
 		default:
 			// an address of a family we were not asked for, or one we
@@ -114,7 +118,7 @@ func NewNetworkInterface(
 		}
 	}
 
-	if ni.SourceIPv4 == nil && ni.SourceIPv6 == nil {
+	if !ni.SourceIPv4.IsValid() && !ni.SourceIPv6.IsValid() {
 		return NetworkInterface{}, fmt.Errorf("unable to find an IP address associated with %s", iface.Name)
 	}
 

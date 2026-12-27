@@ -934,7 +934,7 @@ func TestRunTranscript_SourceAddressOfAFailedProbe(t *testing.T) {
 		Protocol:              config.TCP,
 		IntervalBetweenProbes: 20 * time.Millisecond,
 		ProbesBeforeQuit:      1,
-		NetworkInterface:      nic.NetworkInterface{Use: true, SourceIPv4: net.IPv4(10, 0, 0, 5)},
+		NetworkInterface:      nic.NetworkInterface{Use: true, SourceIPv4: netip.MustParseAddr("10.0.0.5")},
 	}
 	printer := NewColorPrinter(Config{NoColor: true, WithSourceAddress: true})
 	pinger := &scriptedPinger{outcomes: []bool{false}}

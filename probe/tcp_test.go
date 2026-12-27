@@ -195,7 +195,7 @@ func TestPing_FailsCleanlyWhenInterfaceHasNoMatchingFamily(t *testing.T) {
 		port:    port,
 		networkInterface: nic.NetworkInterface{
 			Use:        true,
-			SourceIPv4: net.ParseIP("127.0.0.1"),
+			SourceIPv4: netip.MustParseAddr("127.0.0.1"),
 		},
 	}
 
@@ -216,7 +216,7 @@ func TestPing_SucceedsWithMatchingInterfaceFamily(t *testing.T) {
 		port:    port,
 		networkInterface: nic.NetworkInterface{
 			Use:        true,
-			SourceIPv4: net.ParseIP("127.0.0.1"),
+			SourceIPv4: netip.MustParseAddr("127.0.0.1"),
 		},
 	}
 

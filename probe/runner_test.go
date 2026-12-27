@@ -273,11 +273,10 @@ func TestHandleProbeFailure_ConsecutiveFailuresDoNotDoubleCountDowntime(t *testi
 }
 
 func TestHandleProbeFailure_UsesConfiguredInterfaceAddress(t *testing.T) {
-	sourceIP := net.IPv4(10, 0, 0, 5)
 	cfg := config.Config{
 		NetworkInterface: nic.NetworkInterface{
 			Use:        true,
-			SourceIPv4: sourceIP,
+			SourceIPv4: netip.MustParseAddr("10.0.0.5"),
 		},
 	}
 	p, _ := newTestRunner(nil, cfg)

@@ -254,7 +254,7 @@ func TestUDPPing_FailsCleanlyWhenInterfaceHasNoMatchingFamily(t *testing.T) {
 		port:    udpEchoServer(t, nil),
 		networkInterface: nic.NetworkInterface{
 			Use:        true,
-			SourceIPv4: net.ParseIP("127.0.0.1"),
+			SourceIPv4: netip.MustParseAddr("127.0.0.1"),
 		},
 	}
 
@@ -272,7 +272,7 @@ func TestUDPPing_SucceedsWithMatchingInterfaceFamily(t *testing.T) {
 		port:    udpEchoServer(t, nil),
 		networkInterface: nic.NetworkInterface{
 			Use:        true,
-			SourceIPv4: net.ParseIP("127.0.0.1"),
+			SourceIPv4: netip.MustParseAddr("127.0.0.1"),
 		},
 	}
 

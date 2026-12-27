@@ -38,16 +38,16 @@ func dialer(network string, networkInterface nic.NetworkInterface, timeout time.
 	}
 
 	localIP := networkInterface.LocalIPFor(ip)
-	if localIP == nil {
+	if !localIP.IsValid() {
 		return net.Dialer{}, fmt.Errorf("network interface has no source address to reach %s", ip)
 	}
 
 	// net.Dialer wants the local address to be of the same kind as the
 	// network it dials, otherwise the dial fails outright.
 	if network == udp {
-		d.LocalAddr = &net.UDPAddr{IP: localIP}
+		d.LocalAddr = &net.UDPAddr{IP: localIP.AsSlice()}
 	} else {
-		d.LocalAddr = &net.TCPAddr{IP: localIP}
+		d.LocalAddr = &net.TCPAddr{IP: localIP.AsSlice()}
 	}
 
 	return d, nil
@@ -218,8 +218,8 @@ func (p *Runner) handleProbeFailure(pingTime time.Time, probeResult Result, err 
 		}
 
 		localIP := p.config.NetworkInterface.LocalIPFor(connectIP)
-		if localIP != nil {
-			s.LocalAddr = &net.IPAddr{IP: localIP}
+		if localIP.IsValid() {
+			s.LocalAddr = &net.IPAddr{IP: localIP.AsSlice()}
 		}
 	}
 
