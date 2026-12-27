@@ -183,7 +183,7 @@ func sanitizeIdentifierPart(s string) string {
 // sanitizeTableName formats a target/port pair as a valid SQLite identifier.
 func sanitizeTableName(hostname, port string) string {
 	sanitizedHost := sanitizeIdentifierPart(hostname)
-	sanitizedTime := strings.NewReplacer("-", "_", ":", "_", " ", "_").Replace(time.Now().Format(time.DateTime))
+	sanitizedTime := time.Now().Format("2006_01_02_15_04_05")
 
 	tableName := fmt.Sprintf("%s_%s__%s", sanitizedHost, port, sanitizedTime)
 	if r, _ := utf8.DecodeRuneInString(tableName); unicode.IsNumber(r) {
@@ -245,7 +245,7 @@ func nullIfEmpty(v string) any {
 }
 
 func millisecondsFloat(d time.Duration) float64 {
-	return math.Round(float64(d.Nanoseconds())/float64(time.Millisecond)*1000) / 1000
+	return math.Round(msOf(d)*1000) / 1000
 }
 
 // httpArgs returns the HTTP(S) columns for one probe, in the order the probe
@@ -255,6 +255,11 @@ func millisecondsFloat(d time.Duration) float64 {
 func httpArgs(s *stats.Statistics) []any {
 	if !s.IsHTTP() || !s.HasHTTPResponse() {
 		return make([]any, 10)
+	}
+
+	var tlsHandshake any
+	if s.HTTP.TLSVersion != "" {
+		tlsHandshake = millisecondsFloat(s.HTTP.TLSDuration)
 	}
 
 	var download, pageSize any
@@ -270,7 +275,7 @@ func httpArgs(s *stats.Statistics) []any {
 		nullIfEmpty(s.HTTP.TLSCipherSuite),
 		nullIfEmpty(s.CertExpiryStr()),
 		millisecondsFloat(s.HTTP.ConnectDuration),
-		millisecondsFloat(s.HTTP.TLSDuration),
+		tlsHandshake,
 		millisecondsFloat(s.HTTP.TimeToFirstByte),
 		download,
 		pageSize,

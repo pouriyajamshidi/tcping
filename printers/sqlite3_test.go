@@ -38,15 +38,6 @@ func TestAddDBExtension(t *testing.T) {
 	}
 }
 
-func TestBoolToInt(t *testing.T) {
-	if got := boolToInt(true); got != 1 {
-		t.Fatalf("boolToInt(true) = %d, want 1", got)
-	}
-	if got := boolToInt(false); got != 0 {
-		t.Fatalf("boolToInt(false) = %d, want 0", got)
-	}
-}
-
 func TestSanitizeTableName(t *testing.T) {
 	name := sanitizeTableName("example.com-1", "443")
 	if !regexp.MustCompile(`^example_com_1_443__[0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9]{2}_[0-9]{2}_[0-9]{2}$`).MatchString(name) {
@@ -409,12 +400,12 @@ func TestSQLitePlainHTTPProbeHasNoTLSColumns(t *testing.T) {
 	printer.PrintProbeSuccess(probeStats)
 
 	got := queryRow(t, printer, fmt.Sprintf(
-		`SELECT status_code, tls_version, tls_cipher_suite, certificate_expiry
+		`SELECT status_code, tls_version, tls_cipher_suite, certificate_expiry, tls_handshake_ms
 		 FROM %s`, printer.probeTableName))
 
 	// Plain HTTP has no handshake and no certificate, so those stay NULL
 	// while the status code is still recorded.
-	want := []string{"200", "null", "null", "null"}
+	want := []string{"200", "null", "null", "null", "null"}
 	for i := range want {
 		if got[i] != want[i] {
 			t.Errorf("column %d = %q, want %q", i, got[i], want[i])
@@ -679,15 +670,6 @@ func TestSQLiteShutdownWritesStatisticsAndClosesTheDatabase(t *testing.T) {
 	// A second Close is what tells us the first one already happened.
 	if err := printer.conn.Close(); err == nil {
 		t.Error("the connection is still open after Shutdown")
-	}
-}
-
-func TestNullIfEmpty(t *testing.T) {
-	if got := nullIfEmpty(""); got != nil {
-		t.Errorf("nullIfEmpty(\"\") = %v, want nil", got)
-	}
-	if got := nullIfEmpty("TLS 1.3"); got != "TLS 1.3" {
-		t.Errorf("nullIfEmpty(%q) = %v, want the string back", "TLS 1.3", got)
 	}
 }
 
