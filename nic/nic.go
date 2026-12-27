@@ -92,10 +92,11 @@ func NewNetworkInterface(
 			continue
 		}
 
-		netIPAddr, err := netip.ParseAddr(ip.IP.String())
-		if err != nil {
+		netIPAddr, ok := netip.AddrFromSlice(ip.IP)
+		if !ok {
 			continue
 		}
+		netIPAddr = netIPAddr.Unmap()
 
 		switch {
 		case netIPAddr.Is4() && !useIPv6 && ni.SourceIPv4 == nil:
