@@ -958,13 +958,13 @@ func TestRun_CancelledProbeIsNotAFailure(t *testing.T) {
 // the DNS server, and the lookup must not be reported as a failed one.
 func TestRun_CancelledLookupIsNotAFailure(t *testing.T) {
 	tests := []struct {
-		name           string
-		cfg            config.Config
-		pinger         func() *fakePinger
-		mustSkipPinger bool
+		name       string
+		cfg        config.Config
+		pinger     func() *fakePinger
+		wantProbes int
 	}{
-		{"-r", config.Config{RetryResolveAfterNFailures: 1}, alwaysFails, false},
-		{"--resolve-every-probe", config.Config{ResolveEveryProbe: true}, alwaysSucceeds, true},
+		{"-r", config.Config{RetryResolveAfterNFailures: 1}, alwaysFails, 1},
+		{"--resolve-every-probe", config.Config{ResolveEveryProbe: true}, alwaysSucceeds, 0},
 	}
 
 	for _, tt := range tests {
@@ -972,8 +972,19 @@ func TestRun_CancelledLookupIsNotAFailure(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 
+			// Wait past one ticker interval before cancelling so ticker.C is
+			// already ready when the lookup returns, ensuring Run does not
+			// start another probe after a cancelled lookup.
+			var cancelOnce sync.Once
+			cancelAfterTick := func() {
+				cancelOnce.Do(func() {
+					time.Sleep(5 * time.Millisecond)
+					cancel()
+				})
+			}
+
 			// No DNS timeout, so only the cancellation can end the lookup.
-			tt.cfg.Resolver = newTestResolver(t, udpBlackhole(t, cancel).String(), 0)
+			tt.cfg.Resolver = newTestResolver(t, udpBlackhole(t, cancelAfterTick).String(), 0)
 			tt.cfg.IntervalBetweenProbes = time.Millisecond
 			pinger := tt.pinger()
 			p, printer := newTestRunner(pinger, tt.cfg)
@@ -997,8 +1008,8 @@ func TestRun_CancelledLookupIsNotAFailure(t *testing.T) {
 			if got := printer.snapshot().errorCalls; got != 0 {
 				t.Errorf("PrintError called %d times, want 0", got)
 			}
-			if tt.mustSkipPinger && pinger.calls() != 0 {
-				t.Errorf("Ping called %d times, want 0: a cancelled lookup must not proceed to probe", pinger.calls())
+			if got := pinger.calls(); got != tt.wantProbes {
+				t.Errorf("Ping called %d times, want %d: a cancelled lookup must not start another probe", got, tt.wantProbes)
 			}
 		})
 	}

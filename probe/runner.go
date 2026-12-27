@@ -313,8 +313,8 @@ func (p *Runner) Run(ctx context.Context) {
 	var probeCount uint
 
 	// runProbe performs a single probe, prints its result, retries hostname
-	// resolution if configured to, and reports whether that was the last
-	// probe to run (ProbesBeforeQuit reached).
+	// resolution if configured to, and reports whether the loop should stop
+	// (ProbesBeforeQuit reached or ctx cancelled).
 	runProbe := func() (done bool) {
 		p.statistics.ResolvedThisProbe = false
 
@@ -385,7 +385,7 @@ func (p *Runner) Run(ctx context.Context) {
 			}
 		}
 
-		return false
+		return ctx.Err() != nil
 	}
 
 	// Probe immediately instead of waiting for the ticker's first tick.
