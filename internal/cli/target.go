@@ -134,10 +134,15 @@ func parseTarget(args []string) (probeTarget, error) {
 	}
 
 	// Rebuild the host so the Host header matches the port we will dial,
-	// while still omitting the port when it is the scheme's default - some
-	// virtual hosts only match the bare name.
+	// while still omitting the port when it is the scheme's default, as some
+	// virtual hosts only match the bare name. IPv6 literals still need
+	// brackets when the port is omitted.
 	if target.port == defaultPort(protocol) {
-		u.Host = target.hostname
+		if strings.Contains(target.hostname, ":") {
+			u.Host = "[" + target.hostname + "]"
+		} else {
+			u.Host = target.hostname
+		}
 	} else {
 		u.Host = net.JoinHostPort(target.hostname, target.port)
 	}
