@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/pouriyajamshidi/tcping/v3/config"
@@ -286,6 +287,35 @@ func TestParseTarget(t *testing.T) {
 			wantProtocol: config.TCP,
 		},
 		{
+			name:         "IPv6 udp URL with a trailing port argument",
+			args:         []string{"udp://[::1]", "18081"},
+			wantHostname: "::1",
+			wantPort:     "18081",
+			wantProtocol: config.UDP,
+		},
+		{
+			name:         "IPv6 tcp URL with a zone",
+			args:         []string{"tcp://[fe80::1%25eth0]:53"},
+			wantHostname: "fe80::1%eth0",
+			wantPort:     "53",
+			wantProtocol: config.TCP,
+		},
+		{
+			name:         "IPv4 tcp URL with a port in it",
+			args:         []string{"tcp://192.168.1.1:443"},
+			wantHostname: "192.168.1.1",
+			wantPort:     "443",
+			wantProtocol: config.TCP,
+		},
+		{
+			name:         "colons in the login, path and query are left alone",
+			args:         []string{"http://user:a:b@example.com:8080/a@::1?q=::1#::1"},
+			wantHostname: "example.com",
+			wantPort:     "8080",
+			wantProtocol: config.HTTP,
+			wantURL:      "http://user:a%3Ab@example.com:8080/a@::1?q=::1#::1",
+		},
+		{
 			name:    "a URL without a host is rejected",
 			args:    []string{"https://"},
 			wantErr: true,
@@ -324,6 +354,31 @@ func TestParseTarget(t *testing.T) {
 					tt.wantHostname, tt.wantPort, tt.wantProtocol, tt.wantURL)
 			}
 		})
+	}
+}
+
+func TestParseTarget_IPv6WithoutBrackets(t *testing.T) {
+	hosts := []string{
+		"::1",
+		"::1:53",
+		"::1:18081", // Too long for an address, so only the part before the port is one.
+		"fe80::1%eth0",
+		"user:pass@::1",
+		"::1/path",
+	}
+
+	for _, scheme := range []string{"tcp", "udp", "http", "https"} {
+		for _, host := range hosts {
+			rawURL := scheme + "://" + host
+			t.Run(rawURL, func(t *testing.T) {
+				want := fmt.Sprintf(`invalid URL %q, an IPv6 address needs brackets, like "%s://[::1]" or "%s://[::1]:53"`, rawURL, scheme, scheme)
+
+				_, err := parseTarget([]string{rawURL, "18081"})
+				if err == nil || err.Error() != want {
+					t.Errorf("parseTarget(%q) error = %v, want %s", rawURL, err, want)
+				}
+			})
+		}
 	}
 }
 

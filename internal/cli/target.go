@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -83,6 +84,25 @@ func defaultPort(protocol config.Protocol) string {
 	return "80"
 }
 
+// checkIPv6Brackets refuses a URL whose host is an IPv6 address without
+// brackets, as url.Parse can take the last part of the address for a port.
+func checkIPv6Brackets(rawURL string) error {
+	// The login, path and query can have colons too, so leave them out.
+	scheme, host, _ := strings.Cut(rawURL, "://")
+	if i := strings.IndexAny(host, "/?#"); i != -1 {
+		host = host[:i]
+	}
+	host = host[strings.LastIndex(host, "@")+1:]
+
+	ip, _ := netip.ParseAddr(host)
+	ipBeforePort, _ := netip.ParseAddr(host[:max(strings.LastIndex(host, ":"), 0)])
+	if ip.Is6() || ipBeforePort.Is6() {
+		return fmt.Errorf("invalid URL %q, an IPv6 address needs brackets, like \"%s://[::1]\" or \"%s://[::1]:53\"", rawURL, scheme, scheme)
+	}
+
+	return nil
+}
+
 // parseTarget picks the protocol from the user input: an
 // http:// or https:// prefix means an HTTP probe, a udp:// one means a UDP
 // probe, and a tcp:// one or no prefix at all is the plain TCP probe tcping
@@ -105,6 +125,10 @@ func parseTarget(args []string) (probeTarget, error) {
 			return probeTarget{}, err
 		}
 		return probeTarget{hostname: host, port: port, protocol: config.TCP}, nil
+	}
+
+	if err := checkIPv6Brackets(args[0]); err != nil {
+		return probeTarget{}, err
 	}
 
 	u, err := url.Parse(args[0])
