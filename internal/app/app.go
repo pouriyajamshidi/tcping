@@ -6,10 +6,9 @@ import (
 	"bufio"
 	"context"
 	"fmt"
-	"net"
+	"net/netip"
 	"os"
 	"os/signal"
-	"strconv"
 	"strings"
 	"syscall"
 
@@ -80,23 +79,16 @@ func summaryRequests() <-chan struct{} {
 func Run() {
 	cfg, printerCfg := cli.ProcessUserInput()
 
-	if cfg.UDPServer {
+	if cfg.UDPServer || cfg.JSONServer {
 		ctx := setupSignalHandler(context.Background())
+		listenAddr := netip.AddrPortFrom(cfg.IP, cfg.Port).String()
 
-		listenAddr := net.JoinHostPort(cfg.IP.String(), strconv.Itoa(int(cfg.Port)))
-		if err := server.ListenUDP(ctx, listenAddr); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to listen on %s: %s\n", listenAddr, err)
-			os.Exit(1)
+		listen := server.ListenJSON
+		if cfg.UDPServer {
+			listen = server.ListenUDP
 		}
 
-		return
-	}
-
-	if cfg.JSONServer {
-		ctx := setupSignalHandler(context.Background())
-
-		listenAddr := net.JoinHostPort(cfg.IP.String(), strconv.Itoa(int(cfg.Port)))
-		if err := server.ListenJSON(ctx, listenAddr); err != nil {
+		if err := listen(ctx, listenAddr); err != nil {
 			fmt.Fprintf(os.Stderr, "Failed to listen on %s: %s\n", listenAddr, err)
 			os.Exit(1)
 		}
