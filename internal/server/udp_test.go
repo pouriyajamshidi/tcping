@@ -64,6 +64,9 @@ func TestListenUDP_EchoesBackWhatItReceives(t *testing.T) {
 
 		n, err := conn.Read(reply)
 		if err != nil {
+			// A port nobody listens on yet refuses right away, so wait a
+			// little or all the tries are over before the server is up.
+			time.Sleep(50 * time.Millisecond)
 			continue
 		}
 
