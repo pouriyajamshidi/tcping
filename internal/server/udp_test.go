@@ -26,9 +26,17 @@ func TestListenUDP_EchoesBackWhatItReceives(t *testing.T) {
 	address := freeUDPAddress(t)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
 
-	go ListenUDP(ctx, address)
+	done := make(chan error, 1)
+	go func() {
+		done <- ListenUDP(ctx, address)
+	}()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("ListenUDP() failed: %v", err)
+		}
+	}()
 
 	conn, err := net.Dial("udp", address)
 	if err != nil {
