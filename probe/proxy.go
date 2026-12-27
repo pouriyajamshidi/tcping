@@ -15,6 +15,13 @@ import (
 	"github.com/pouriyajamshidi/tcping/v3/internal/version"
 )
 
+// proxyConnectError says that the probe never got as far as the proxy, so the
+// failure tells nothing about the target. It is not wrapped, so a refusal or
+// a timeout here is not reported as if it came from the target.
+func proxyConnectError(err error) error {
+	return fmt.Errorf("could not connect to the proxy: %s", failureReason(err))
+}
+
 // httpConnect asks an HTTP proxy to open a connection to target, which is
 // what a CONNECT request is for. Any answer but a 2xx means it did not.
 func httpConnect(conn net.Conn, target string, user *url.Userinfo) error {

@@ -923,6 +923,30 @@ func TestRunTranscript_FailureReason(t *testing.T) {
 		out := run(t, cfg, newTcping)
 
 		wantLines(t, out, "TCP_conn=1\n")
+
+		// The same refusal by a proxy is not the target's, so it is named.
+		cfg.Proxy = &url.URL{Scheme: "http", Host: addrPort.String()}
+		cfg.ProxyAddr = addrPort
+		out = run(t, cfg, newTcping)
+
+		wantLines(t, out, "TCP_conn=1 (could not connect to the proxy: connection refused)\n")
+	})
+
+	t.Run("a proxy certificate the probe does not trust", func(t *testing.T) {
+		srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+		t.Cleanup(srv.Close)
+
+		addrPort := netip.MustParseAddrPort(srv.Listener.Addr().String())
+		cfg := config.Config{
+			IP:        addrPort.Addr(),
+			Port:      addrPort.Port(),
+			Protocol:  config.TCP,
+			Proxy:     &url.URL{Scheme: "https", Host: addrPort.String()},
+			ProxyAddr: addrPort,
+		}
+		out := run(t, cfg, newTcping)
+
+		wantLines(t, out, "TCP_conn=1 (could not connect to the proxy: certificate not trusted, --insecure skips this check)\n")
 	})
 }
 

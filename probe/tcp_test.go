@@ -3,10 +3,8 @@ package probe
 import (
 	"bufio"
 	"context"
-	"crypto/tls"
 	"encoding/base64"
 	"encoding/binary"
-	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -369,8 +367,34 @@ func TestPing_ThroughHTTPSProxyChecksItsCertificate(t *testing.T) {
 
 	_, err := tp.Ping(context.Background(), netip.Addr{})
 
-	if _, ok := errors.AsType[*tls.CertificateVerificationError](err); !ok {
-		t.Errorf("Ping() error = %v, want the proxy's certificate to be refused", err)
+	want := "could not connect to the proxy: certificate not trusted"
+	if err == nil || err.Error() != want {
+		t.Errorf("Ping() error = %v, want %q", err, want)
+	}
+}
+
+// A proxy that is down says nothing about the target, so the error has to
+// name the proxy.
+func TestPing_ThroughProxyThatIsDown(t *testing.T) {
+	for _, scheme := range []string{"http", "https", "socks5"} {
+		t.Run(scheme, func(t *testing.T) {
+			proxyAddr := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), reservedButClosedPort(t))
+
+			tp := Tcping{
+				timeout:   2 * time.Second,
+				hostname:  "example.com",
+				port:      22,
+				proxy:     &url.URL{Scheme: scheme, Host: proxyAddr.String()},
+				proxyAddr: proxyAddr,
+			}
+
+			_, err := tp.Ping(context.Background(), netip.Addr{})
+
+			want := "could not connect to the proxy: connection refused"
+			if err == nil || err.Error() != want {
+				t.Errorf("Ping() error = %v, want %q", err, want)
+			}
+		})
 	}
 }
 

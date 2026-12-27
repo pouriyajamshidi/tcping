@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/pouriyajamshidi/tcping/v3/probe"
@@ -110,9 +111,14 @@ func probeFailureReason(s *stats.Statistics) string {
 	switch s.FailureReason {
 	case "", stats.FailureTimedOut, stats.FailureRefused:
 		return udpProbeFailureReason(s)
+	}
 
-	case stats.FailureCertificateExpired, stats.FailureCertificateWrongName, stats.FailureCertificateUntrusted:
-		return fmt.Sprintf(" (%s, --insecure skips this check)", s.FailureReason)
+	// Only the end is compared, as the certificate can be the proxy's, e.g.
+	// "could not connect to the proxy: certificate expired".
+	for _, certificate := range []string{stats.FailureCertificateExpired, stats.FailureCertificateWrongName, stats.FailureCertificateUntrusted} {
+		if strings.HasSuffix(s.FailureReason, certificate) {
+			return fmt.Sprintf(" (%s, --insecure skips this check)", s.FailureReason)
+		}
 	}
 
 	return fmt.Sprintf(" (%s)", s.FailureReason)

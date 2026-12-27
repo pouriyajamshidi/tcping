@@ -52,7 +52,7 @@ func (t Tcping) pingThroughProxy(ctx context.Context) (Result, error) {
 
 	rawConn, err := d.DialTCP(ctx, tcp, source, t.proxyAddr)
 	if err != nil {
-		return Result{}, err
+		return Result{}, proxyConnectError(err)
 	}
 	defer rawConn.Close()
 
@@ -77,10 +77,14 @@ func (t Tcping) pingThroughProxy(ctx context.Context) (Result, error) {
 
 	var conn net.Conn = rawConn
 	if t.proxy.Scheme == "https" {
-		conn = tls.Client(rawConn, &tls.Config{
+		tlsConn := tls.Client(rawConn, &tls.Config{
 			ServerName:         t.proxy.Hostname(),
 			InsecureSkipVerify: t.skipTLSVerify,
 		})
+		if err := tlsConn.HandshakeContext(ctx); err != nil {
+			return result, proxyConnectError(err)
+		}
+		conn = tlsConn
 	}
 
 	target := net.JoinHostPort(t.hostname, strconv.Itoa(int(t.port)))
