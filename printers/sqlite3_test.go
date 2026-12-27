@@ -248,24 +248,10 @@ func queryRow(t *testing.T, printer *SQLitePrinter, query string) []string {
 	return row
 }
 
-// dbTestStats is a successful TCP probe against a hostname. Tests change only
-// the fields they care about.
-func dbTestStats() *stats.Statistics {
-	return &stats.Statistics{
-		Hostname:                "example.com",
-		IP:                      netip.MustParseAddr("93.184.216.34"),
-		Port:                    443,
-		Protocol:                config.TCP,
-		LatestRTT:               3.5,
-		OngoingSuccessfulProbes: 2,
-		StartTime:               time.Now(),
-	}
-}
-
 func TestSQLiteProbeSuccessRow(t *testing.T) {
 	printer := sqliteTestPrinter(t, Config{})
 
-	printer.PrintProbeSuccess(dbTestStats())
+	printer.PrintProbeSuccess(testStats())
 
 	got := queryRow(t, printer, fmt.Sprintf(
 		`SELECT reachable, hostname, ip_address, port, latency, protocol,
@@ -283,7 +269,7 @@ func TestSQLiteProbeSuccessRow(t *testing.T) {
 func TestSQLiteProbeFailureRow(t *testing.T) {
 	printer := sqliteTestPrinter(t, Config{})
 
-	probeStats := dbTestStats()
+	probeStats := testStats()
 	probeStats.OngoingSuccessfulProbes = 0
 	probeStats.OngoingUnsuccessfulProbes = 4
 
@@ -306,7 +292,7 @@ func TestSQLiteProbeFailureRow(t *testing.T) {
 func TestSQLiteTCPProbeLeavesHTTPAndUDPColumnsNull(t *testing.T) {
 	printer := sqliteTestPrinter(t, Config{})
 
-	printer.PrintProbeSuccess(dbTestStats())
+	printer.PrintProbeSuccess(testStats())
 
 	got := queryRow(t, printer, fmt.Sprintf(
 		`SELECT status_code, http_version, tls_version, tls_cipher_suite,
@@ -324,7 +310,7 @@ func TestSQLiteTCPProbeLeavesHTTPAndUDPColumnsNull(t *testing.T) {
 func TestSQLiteHTTPSProbeColumns(t *testing.T) {
 	printer := sqliteTestPrinter(t, Config{Target: "example.com"})
 
-	probeStats := dbTestStats()
+	probeStats := testStats()
 	probeStats.Protocol = config.HTTPS
 	probeStats.HTTP = stats.HTTPInfo{
 		StatusCode:      200,
@@ -360,7 +346,7 @@ func TestSQLiteHTTPFullPageColumns(t *testing.T) {
 	for _, size := range []int64{48213, 0} {
 		printer := sqliteTestPrinter(t, Config{})
 
-		probeStats := dbTestStats()
+		probeStats := testStats()
 		probeStats.Protocol = config.HTTP
 		probeStats.HTTP = stats.HTTPInfo{
 			StatusCode:       200,
@@ -388,7 +374,7 @@ func TestSQLiteHTTPFullPageColumns(t *testing.T) {
 func TestSQLitePlainHTTPProbeHasNoTLSColumns(t *testing.T) {
 	printer := sqliteTestPrinter(t, Config{})
 
-	probeStats := dbTestStats()
+	probeStats := testStats()
 	probeStats.Protocol = config.HTTP
 	probeStats.HTTP = stats.HTTPInfo{
 		StatusCode:      200,
@@ -416,7 +402,7 @@ func TestSQLitePlainHTTPProbeHasNoTLSColumns(t *testing.T) {
 func TestSQLiteHTTPProbeWithoutAResponseIsAllNull(t *testing.T) {
 	printer := sqliteTestPrinter(t, Config{})
 
-	probeStats := dbTestStats()
+	probeStats := testStats()
 	probeStats.Protocol = config.HTTPS
 	probeStats.OngoingSuccessfulProbes = 0
 	probeStats.OngoingUnsuccessfulProbes = 1
@@ -470,7 +456,7 @@ func TestSQLiteUDPProbeColumns(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			printer := sqliteTestPrinter(t, Config{})
 
-			probeStats := dbTestStats()
+			probeStats := testStats()
 			probeStats.Protocol = config.UDP
 			probeStats.UDP = tt.udp
 
@@ -498,7 +484,7 @@ func TestSQLiteTimestampAndSourceAddressFollowTheConfig(t *testing.T) {
 	t.Run("left empty unless asked for", func(t *testing.T) {
 		printer := sqliteTestPrinter(t, Config{})
 
-		probeStats := dbTestStats()
+		probeStats := testStats()
 		probeStats.LocalAddr = &net.TCPAddr{IP: net.ParseIP("10.0.0.1"), Port: 12345}
 
 		printer.PrintProbeSuccess(probeStats)
@@ -514,7 +500,7 @@ func TestSQLiteTimestampAndSourceAddressFollowTheConfig(t *testing.T) {
 	t.Run("written when asked for", func(t *testing.T) {
 		printer := sqliteTestPrinter(t, Config{WithTimestamp: true, WithSourceAddress: true})
 
-		probeStats := dbTestStats()
+		probeStats := testStats()
 		probeStats.LocalAddr = &net.TCPAddr{IP: net.ParseIP("10.0.0.1"), Port: 12345}
 
 		printer.PrintProbeSuccess(probeStats)
@@ -536,7 +522,7 @@ func TestSQLitePrintStatisticsRow(t *testing.T) {
 
 	start := time.Now().Add(-time.Hour)
 
-	probeStats := dbTestStats()
+	probeStats := testStats()
 	probeStats.StartTime = start
 	probeStats.EndTime = start.Add(time.Hour)
 	probeStats.TotalSuccessfulProbes = 8
@@ -578,7 +564,7 @@ func TestSQLiteStatisticsKeepOneRowAcrossEnterPresses(t *testing.T) {
 
 	// Pressing Enter prints the statistics mid-run, and the exit prints
 	// them again. Only the latest numbers should be in the table.
-	probeStats := dbTestStats()
+	probeStats := testStats()
 	probeStats.TotalSuccessfulProbes = 3
 	captureStdout(t, func() { printer.PrintStatistics(probeStats) })
 
@@ -599,7 +585,7 @@ func TestSQLiteStatisticsLeaveOutWhatDidNotHappen(t *testing.T) {
 
 	// A run where every probe failed: there is no latency to summarize and
 	// no uptime streak to point at.
-	probeStats := dbTestStats()
+	probeStats := testStats()
 	probeStats.OngoingSuccessfulProbes = 0
 	probeStats.TotalSuccessfulProbes = 0
 	probeStats.TotalUnsuccessfulProbes = 5
@@ -637,7 +623,7 @@ func TestSQLiteStatisticsLookupCountsAreLeftOutForAnIPTarget(t *testing.T) {
 
 	// A literal IP is never resolved, so lookup counts would be meaningless
 	// even if the fields happened to hold them.
-	probeStats := dbTestStats()
+	probeStats := testStats()
 	probeStats.DestIsIP = true
 	probeStats.RetriedHostnameLookups = 7
 	probeStats.FailedHostnameLookups = 5
@@ -661,7 +647,7 @@ func TestSQLiteShutdownWritesStatisticsAndClosesTheDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out := captureStdout(t, func() { printer.Shutdown(dbTestStats()) })
+	out := captureStdout(t, func() { printer.Shutdown(testStats()) })
 
 	if !strings.Contains(out, printer.statsTableName) {
 		t.Errorf("Shutdown output = %q, want it to name the statistics table", out)

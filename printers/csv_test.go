@@ -294,24 +294,10 @@ func readCSV(t *testing.T, path string) [][]string {
 	return records
 }
 
-// csvTestStats is a successful TCP probe against a hostname. Tests change
-// only the fields they care about.
-func csvTestStats() *stats.Statistics {
-	return &stats.Statistics{
-		Hostname:                "example.com",
-		IP:                      netip.MustParseAddr("93.184.216.34"),
-		Port:                    443,
-		Protocol:                config.TCP,
-		LatestRTT:               3.5,
-		OngoingSuccessfulProbes: 2,
-		StartTime:               time.Now(),
-	}
-}
-
 func TestCSVHTTPProbeColumns(t *testing.T) {
 	p := csvTestPrinter(t, Config{})
 
-	probeStats := csvTestStats()
+	probeStats := testStats()
 	probeStats.Protocol = config.HTTPS
 	probeStats.HTTP = stats.HTTPInfo{
 		StatusCode:      200,
@@ -364,7 +350,7 @@ func TestCSVHTTPProbeColumns(t *testing.T) {
 func TestCSVPlainHTTPProbeLeavesTLSColumnsEmpty(t *testing.T) {
 	p := csvTestPrinter(t, Config{})
 
-	probeStats := csvTestStats()
+	probeStats := testStats()
 	probeStats.Protocol = config.HTTP
 	probeStats.HTTP = stats.HTTPInfo{
 		StatusCode:      200,
@@ -406,7 +392,7 @@ func TestCSVHTTPFullPageColumns(t *testing.T) {
 	for _, size := range []int64{48213, 0} {
 		p := csvTestPrinter(t, Config{})
 
-		probeStats := csvTestStats()
+		probeStats := testStats()
 		probeStats.Protocol = config.HTTP
 		probeStats.HTTP = stats.HTTPInfo{
 			StatusCode:       200,
@@ -440,8 +426,8 @@ func TestCSVHTTPFullPageColumns(t *testing.T) {
 func TestCSVTCPProbeHasNoHTTPOrUDPColumns(t *testing.T) {
 	p := csvTestPrinter(t, Config{})
 
-	p.PrintStart(csvTestStats())
-	p.PrintProbeSuccess(csvTestStats())
+	p.PrintStart(testStats())
+	p.PrintProbeSuccess(testStats())
 
 	records := readCSV(t, p.probeFile.Name())
 	headers := records[0]
@@ -458,7 +444,7 @@ func TestCSVTCPProbeHasNoHTTPOrUDPColumns(t *testing.T) {
 func TestCSVHTTPProbeWithoutAResponseLeavesItsColumnsEmpty(t *testing.T) {
 	p := csvTestPrinter(t, Config{})
 
-	probeStats := csvTestStats()
+	probeStats := testStats()
 	probeStats.Protocol = config.HTTPS
 	probeStats.OngoingSuccessfulProbes = 0
 	probeStats.OngoingUnsuccessfulProbes = 1
@@ -515,7 +501,7 @@ func TestCSVUDPProbeColumns(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			p := csvTestPrinter(t, Config{})
 
-			probeStats := csvTestStats()
+			probeStats := testStats()
 			probeStats.Protocol = config.UDP
 			probeStats.UDP = tt.udp
 
@@ -572,7 +558,7 @@ func TestCSVStatisticsFile(t *testing.T) {
 
 	start := time.Now().Add(-time.Hour)
 
-	probeStats := csvTestStats()
+	probeStats := testStats()
 	probeStats.StartTime = start
 	probeStats.EndTime = start.Add(time.Hour)
 	probeStats.TotalSuccessfulProbes = 8
@@ -615,7 +601,7 @@ func TestCSVStatisticsLeaveOutWhatDidNotHappen(t *testing.T) {
 
 	// A run where every probe failed, and against a literal IP so there is
 	// no hostname to report either.
-	probeStats := csvTestStats()
+	probeStats := testStats()
 	probeStats.DestIsIP = true
 	probeStats.OngoingSuccessfulProbes = 0
 	probeStats.TotalSuccessfulProbes = 0
@@ -666,7 +652,7 @@ func TestCSVStatisticsReportTheLongestStreaks(t *testing.T) {
 
 	start := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
-	probeStats := csvTestStats()
+	probeStats := testStats()
 	probeStats.TotalSuccessfulProbes = 8
 	probeStats.LongestUptime = stats.LongestTime{
 		Start: start, End: start.Add(90 * time.Second), Duration: 90 * time.Second,
@@ -702,7 +688,7 @@ func TestCSVStatisticsReportHostnameChanges(t *testing.T) {
 
 	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
-	probeStats := csvTestStats()
+	probeStats := testStats()
 	probeStats.HostnameChanges = []stats.HostnameChange{
 		{Addr: netip.MustParseAddr("1.2.3.4"), When: when},
 		{Addr: netip.MustParseAddr("5.6.7.8"), When: when, Duration: 12 * time.Millisecond},
@@ -728,7 +714,7 @@ func TestCSVStatisticsReportHostnameChanges(t *testing.T) {
 func TestCSVStatisticsFileHoldsOnlyTheNewestBlock(t *testing.T) {
 	p := csvTestPrinter(t, Config{})
 
-	probeStats := csvTestStats()
+	probeStats := testStats()
 	p.PrintStart(probeStats)
 
 	probeStats.TotalSuccessfulProbes = 1
@@ -761,7 +747,7 @@ func TestCSVStatisticsFileHoldsOnlyTheNewestBlock(t *testing.T) {
 func TestCSVShutdownWritesTheStatisticsFile(t *testing.T) {
 	p := csvTestPrinter(t, Config{})
 
-	probeStats := csvTestStats()
+	probeStats := testStats()
 	p.PrintStart(probeStats)
 
 	out := captureStdout(t, func() { p.Shutdown(probeStats) })

@@ -416,7 +416,7 @@ func (p *SQLitePrinter) PrintProbeFailure(s *stats.Statistics) {
 	p.insertProbe(false, s, nil, 0, s.OngoingUnsuccessfulProbes)
 }
 
-// PrintStatistics stores the same summary data that PlainPrinter presents.
+// PrintStatistics stores the same summary data that ColorPrinter presents.
 func (p *SQLitePrinter) PrintStatistics(s *stats.Statistics) {
 	lastSuccessful := ""
 	if !s.LastSuccessfulProbe.IsZero() {

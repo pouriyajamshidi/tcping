@@ -251,9 +251,9 @@ func TestSendIntervalIsUsed(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer printer.Shutdown(influxDBTestStats())
+			defer printer.Shutdown(testStats())
 
-			printer.PrintProbeSuccess(influxDBTestStats())
+			printer.PrintProbeSuccess(testStats())
 
 			select {
 			case <-sent:

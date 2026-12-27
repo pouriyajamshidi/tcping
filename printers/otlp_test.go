@@ -6,7 +6,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -15,8 +14,6 @@ import (
 	"time"
 
 	"github.com/pouriyajamshidi/tcping/v3/config"
-
-	"github.com/pouriyajamshidi/tcping/v3/stats"
 )
 
 // otlpTestPrinter creates an OTLPPrinter with a long send interval unless the
@@ -84,20 +81,6 @@ func TestOTLPRejectsABadAddress(t *testing.T) {
 	}
 }
 
-// otlpTestStats is a probe that succeeded in 3.5ms, which is enough to
-// check what a successful probe sends.
-func otlpTestStats() *stats.Statistics {
-	return &stats.Statistics{
-		Hostname:              "example.com",
-		IP:                    netip.MustParseAddr("93.184.216.34"),
-		Port:                  443,
-		Protocol:              config.TCP,
-		LatestRTT:             3.5,
-		TotalSuccessfulProbes: 2,
-		StartTime:             time.Now(),
-	}
-}
-
 // Hosted backends each want their token in a header of their own choosing,
 // so the header given has to arrive as it was written.
 func TestOTLPSendsTheGivenHeader(t *testing.T) {
@@ -110,7 +93,7 @@ func TestOTLPSendsTheGivenHeader(t *testing.T) {
 	defer server.Close()
 
 	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL, OTLPHeader: "X-Honeycomb-Team: secret: with colon"})
-	printer.PrintProbeSuccess(otlpTestStats())
+	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 
 	if got != "secret: with colon" {
@@ -142,7 +125,7 @@ func TestOTLPAcceptsAny2xx(t *testing.T) {
 			printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
 
 			stderr := captureStderr(t, func() {
-				printer.PrintProbeSuccess(otlpTestStats())
+				printer.PrintProbeSuccess(testStats())
 				printer.queue.flush()
 			})
 
@@ -173,7 +156,7 @@ func TestOTLPReusesTheConnection(t *testing.T) {
 	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
 
 	for range 3 {
-		printer.PrintProbeSuccess(otlpTestStats())
+		printer.PrintProbeSuccess(testStats())
 		printer.queue.flush()
 	}
 
@@ -198,7 +181,7 @@ func TestOTLPPrintProbeSuccess(t *testing.T) {
 	defer server.Close()
 
 	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
-	printer.PrintProbeSuccess(otlpTestStats())
+	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 
 	if len(got.ResourceMetrics) != 1 {
@@ -231,7 +214,7 @@ func TestOTLPPrintProbeFailureHasNoRTT(t *testing.T) {
 	defer server.Close()
 
 	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
-	printer.PrintProbeFailure(otlpTestStats())
+	printer.PrintProbeFailure(testStats())
 	printer.queue.flush()
 
 	for _, m := range got.ResourceMetrics[0].ScopeMetrics[0].Metrics {
@@ -252,7 +235,7 @@ func TestOTLPUDPProbeSendsWhatItLearned(t *testing.T) {
 
 	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
 
-	s := otlpTestStats()
+	s := testStats()
 	s.Protocol = config.UDP
 	s.UDP.Echoed = true
 	s.UDP.ReplySize = 4
@@ -302,7 +285,7 @@ func TestOTLPHTTPFullPageSendsTheDownload(t *testing.T) {
 
 			printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
 
-			s := otlpTestStats()
+			s := testStats()
 			s.Protocol = config.HTTP
 			s.HTTP.StatusCode = 200
 			s.HTTP.BodyRead = tt.bodyRead
@@ -346,7 +329,7 @@ func TestOTLPKeepsGoingWhenUnreachable(t *testing.T) {
 
 	stderr := captureStderr(t, func() {
 		for range 3 {
-			printer.PrintProbeSuccess(otlpTestStats())
+			printer.PrintProbeSuccess(testStats())
 			printer.queue.flush()
 		}
 	})
@@ -394,7 +377,7 @@ func TestOTLPProbesDoNotWaitOnASlowSend(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	printer.PrintProbeSuccess(otlpTestStats())
+	printer.PrintProbeSuccess(testStats())
 
 	flushed := make(chan struct{})
 	go func() {
@@ -405,7 +388,7 @@ func TestOTLPProbesDoNotWaitOnASlowSend(t *testing.T) {
 
 	probed := make(chan struct{})
 	go func() {
-		printer.PrintProbeSuccess(otlpTestStats())
+		printer.PrintProbeSuccess(testStats())
 		close(probed)
 	}()
 
@@ -418,7 +401,7 @@ func TestOTLPProbesDoNotWaitOnASlowSend(t *testing.T) {
 	close(release)
 	<-probed
 	<-flushed
-	printer.Shutdown(otlpTestStats())
+	printer.Shutdown(testStats())
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -480,7 +463,7 @@ func TestOTLPSendsWhatItMissedOnceBack(t *testing.T) {
 	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
 
 	stderr := captureStderr(t, func() {
-		printer.PrintProbeFailure(otlpTestStats())
+		printer.PrintProbeFailure(testStats())
 		printer.queue.flush()
 	})
 
@@ -488,7 +471,7 @@ func TestOTLPSendsWhatItMissedOnceBack(t *testing.T) {
 		t.Errorf("the failed send was not reported:\n%s", stderr)
 	}
 
-	printer.PrintProbeSuccess(otlpTestStats())
+	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 
 	if len(payloads) != 1 {
@@ -511,11 +494,11 @@ func TestOTLPDoesNotRetryARejectedSend(t *testing.T) {
 	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
 
 	captureStderr(t, func() {
-		printer.PrintProbeFailure(otlpTestStats())
+		printer.PrintProbeFailure(testStats())
 		printer.queue.flush()
 	})
 
-	printer.PrintProbeSuccess(otlpTestStats())
+	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 
 	if got, want := otlpProbeResults(payloads...), []float64{1}; !slices.Equal(got, want) {
@@ -537,9 +520,9 @@ func TestOTLPShutdownSendsWhatIsWaiting(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	printer.PrintProbeSuccess(otlpTestStats())
-	printer.PrintProbeFailure(otlpTestStats())
-	printer.Shutdown(otlpTestStats())
+	printer.PrintProbeSuccess(testStats())
+	printer.PrintProbeFailure(testStats())
+	printer.Shutdown(testStats())
 
 	if len(payloads) != 1 {
 		t.Fatalf("got %d sends, want 1", len(payloads))
@@ -586,14 +569,14 @@ func TestOTLPStatisticsRideAlongWithProbes(t *testing.T) {
 	}
 
 	// The first probe carries a summary, so the metrics show up right away.
-	printer.PrintProbeSuccess(otlpTestStats())
+	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 	if !hasSummary(payloads[0]) {
 		t.Error("the first probe should carry the run summary")
 	}
 
 	// The next one does not, since the interval has not passed.
-	printer.PrintProbeSuccess(otlpTestStats())
+	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 	if hasSummary(payloads[1]) {
 		t.Error("the summary should not be sent with every probe")
@@ -601,7 +584,7 @@ func TestOTLPStatisticsRideAlongWithProbes(t *testing.T) {
 
 	// Once it has, it comes along again.
 	printer.lastStats = time.Now().Add(-printer.statsInterval)
-	printer.PrintProbeSuccess(otlpTestStats())
+	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 	if !hasSummary(payloads[2]) {
 		t.Error("the summary should be sent again once the interval passed")
@@ -613,7 +596,7 @@ func TestOTLPStatisticsRideAlongWithProbes(t *testing.T) {
 func TestOTLPPrintStartShowsTheIP(t *testing.T) {
 	p := otlpTestPrinter(t, Config{OTLPURL: "http://localhost:4318"})
 
-	s := otlpTestStats()
+	s := testStats()
 	s.NameResolutionDuration = 12 * time.Millisecond
 
 	t.Run("hostname target", func(t *testing.T) {
@@ -626,7 +609,7 @@ func TestOTLPPrintStartShowsTheIP(t *testing.T) {
 	})
 
 	t.Run("IP target", func(t *testing.T) {
-		ipTarget := otlpTestStats()
+		ipTarget := testStats()
 		ipTarget.Hostname = "93.184.216.34"
 		ipTarget.DestIsIP = true
 
@@ -649,7 +632,7 @@ func TestOTLPSourceLabelIsOnEveryDataPoint(t *testing.T) {
 	defer server.Close()
 
 	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL, SourceLabel: "probe-1"})
-	printer.PrintProbeSuccess(otlpTestStats())
+	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 
 	for _, m := range got.ResourceMetrics[0].ScopeMetrics[0].Metrics {
@@ -687,7 +670,7 @@ func TestOTLPResolvedIPHasItsOwnMetric(t *testing.T) {
 	defer server.Close()
 
 	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL, SourceLabel: "probe-1"})
-	printer.PrintProbeSuccess(otlpTestStats())
+	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 
 	var address *otlpMetric
@@ -781,7 +764,7 @@ func TestOTLPStatisticsOmitWhatHasNotHappened(t *testing.T) {
 	defer server.Close()
 
 	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL, SourceLabel: "probe-1"})
-	printer.PrintStatistics(otlpTestStats())
+	printer.PrintStatistics(testStats())
 	printer.queue.flush()
 
 	for _, m := range got.ResourceMetrics[0].ScopeMetrics[0].Metrics {

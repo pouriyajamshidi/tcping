@@ -31,20 +31,6 @@ func influxDBTestConfig(url string) Config {
 	}
 }
 
-// influxDBTestStats is a probe that succeeded in 3.5ms, which is enough to
-// check what a successful probe writes.
-func influxDBTestStats() *stats.Statistics {
-	return &stats.Statistics{
-		Hostname:              "example.com",
-		IP:                    netip.MustParseAddr("93.184.216.34"),
-		Port:                  443,
-		Protocol:              config.TCP,
-		LatestRTT:             3.5,
-		TotalSuccessfulProbes: 2,
-		StartTime:             time.Now(),
-	}
-}
-
 // influxDBTestPrinter creates an InfluxDBPrinter with a long send interval
 // unless the test asked for one, so the background ticker never races with
 // manual flushes, and closes its queue when the test ends.
@@ -161,7 +147,7 @@ func TestInfluxDBReusesTheConnection(t *testing.T) {
 
 	captureStderr(t, func() {
 		for range 3 {
-			printer.PrintProbeSuccess(influxDBTestStats())
+			printer.PrintProbeSuccess(testStats())
 			printer.queue.flush()
 		}
 	})
@@ -179,7 +165,7 @@ func TestInfluxDBPrintProbeSuccess(t *testing.T) {
 
 	printer := influxDBTestPrinter(t, influxDBTestConfig(server.URL))
 
-	printer.PrintProbeSuccess(influxDBTestStats())
+	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 
 	probe := writes[0][0]
@@ -212,7 +198,7 @@ func TestInfluxDBPrintProbeFailureHasNoRTT(t *testing.T) {
 
 	printer := influxDBTestPrinter(t, influxDBTestConfig(server.URL))
 
-	printer.PrintProbeFailure(influxDBTestStats())
+	printer.PrintProbeFailure(testStats())
 	printer.queue.flush()
 
 	if strings.Contains(writes[0][0], "rtt_ms") {
@@ -230,7 +216,7 @@ func TestInfluxDBPrintProbeFailureSaysWhy(t *testing.T) {
 
 	printer := influxDBTestPrinter(t, influxDBTestConfig(server.URL))
 
-	s := influxDBTestStats()
+	s := testStats()
 	s.FailureReason = `proxy said "no" \ go away`
 
 	printer.PrintProbeFailure(s)
@@ -252,7 +238,7 @@ func TestInfluxDBHTTPProbeWritesItsOwnMeasurement(t *testing.T) {
 
 	printer := influxDBTestPrinter(t, influxDBTestConfig(server.URL))
 
-	s := influxDBTestStats()
+	s := testStats()
 	s.Protocol = config.HTTPS
 	s.HTTP.StatusCode = 200
 	s.HTTP.TLSVersion = "TLS 1.3"
@@ -296,7 +282,7 @@ func TestInfluxDBHTTPFullPageWritesTheDownload(t *testing.T) {
 
 		printer := influxDBTestPrinter(t, influxDBTestConfig(server.URL))
 
-		s := influxDBTestStats()
+		s := testStats()
 		s.Protocol = config.HTTP
 		s.HTTP.StatusCode = 200
 		s.HTTP.BodyRead = true
@@ -328,7 +314,7 @@ func TestInfluxDBUDPProbeWritesWhatItLearned(t *testing.T) {
 
 	printer := influxDBTestPrinter(t, influxDBTestConfig(server.URL))
 
-	s := influxDBTestStats()
+	s := testStats()
 	s.Protocol = config.UDP
 	s.UDP.Echoed = true
 	s.UDP.ProbeNumber = 7
@@ -362,7 +348,7 @@ func TestInfluxDBEscapesTags(t *testing.T) {
 
 	printer := influxDBTestPrinter(t, influxDBTestConfig(server.URL))
 
-	s := influxDBTestStats()
+	s := testStats()
 	s.Hostname = "we ird,host=name"
 
 	printer.PrintProbeSuccess(s)
@@ -380,7 +366,7 @@ func TestInfluxDBKeepsGoingWhenUnreachable(t *testing.T) {
 
 	stderr := captureStderr(t, func() {
 		for range 3 {
-			printer.PrintProbeSuccess(influxDBTestStats())
+			printer.PrintProbeSuccess(testStats())
 			printer.queue.flush()
 		}
 	})
@@ -427,7 +413,7 @@ func TestInfluxDBProbesDoNotWaitOnASlowWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	printer.PrintProbeSuccess(influxDBTestStats())
+	printer.PrintProbeSuccess(testStats())
 
 	flushed := make(chan struct{})
 	go func() {
@@ -438,7 +424,7 @@ func TestInfluxDBProbesDoNotWaitOnASlowWrite(t *testing.T) {
 
 	probed := make(chan struct{})
 	go func() {
-		printer.PrintProbeSuccess(influxDBTestStats())
+		printer.PrintProbeSuccess(testStats())
 		close(probed)
 	}()
 
@@ -451,7 +437,7 @@ func TestInfluxDBProbesDoNotWaitOnASlowWrite(t *testing.T) {
 	close(release)
 	<-probed
 	<-flushed
-	printer.Shutdown(influxDBTestStats())
+	printer.Shutdown(testStats())
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -501,7 +487,7 @@ func TestInfluxDBWritesWhatItMissedOnceBack(t *testing.T) {
 	printer := influxDBTestPrinter(t, influxDBTestConfig(server.URL))
 
 	stderr := captureStderr(t, func() {
-		printer.PrintProbeFailure(influxDBTestStats())
+		printer.PrintProbeFailure(testStats())
 		printer.queue.flush()
 	})
 
@@ -509,7 +495,7 @@ func TestInfluxDBWritesWhatItMissedOnceBack(t *testing.T) {
 		t.Errorf("the failed write was not reported:\n%s", stderr)
 	}
 
-	printer.PrintProbeSuccess(influxDBTestStats())
+	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 
 	if len(writes) != 1 {
@@ -539,11 +525,11 @@ func TestInfluxDBDoesNotRetryARejectedWrite(t *testing.T) {
 	printer := influxDBTestPrinter(t, influxDBTestConfig(server.URL))
 
 	captureStderr(t, func() {
-		printer.PrintProbeFailure(influxDBTestStats())
+		printer.PrintProbeFailure(testStats())
 		printer.queue.flush()
 	})
 
-	printer.PrintProbeSuccess(influxDBTestStats())
+	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 
 	if len(writes) != 1 || len(writes[0]) != 1 || !strings.Contains(writes[0][0], "success=1i") {
@@ -568,9 +554,9 @@ func TestInfluxDBShutdownWritesWhatIsWaiting(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	printer.PrintProbeSuccess(influxDBTestStats())
-	printer.PrintProbeFailure(influxDBTestStats())
-	printer.Shutdown(influxDBTestStats())
+	printer.PrintProbeSuccess(testStats())
+	printer.PrintProbeFailure(testStats())
+	printer.Shutdown(testStats())
 
 	if len(writes) != 1 {
 		t.Fatalf("got %d writes, want 1", len(writes))
@@ -613,14 +599,14 @@ func TestInfluxDBStatisticsRideAlongWithProbes(t *testing.T) {
 	}
 
 	// The first probe carries a summary, so the metrics show up right away.
-	printer.PrintProbeSuccess(influxDBTestStats())
+	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 	if !hasSummary(writes[0]) {
 		t.Error("the first probe should carry the run summary")
 	}
 
 	// The next one does not, since the interval has not passed.
-	printer.PrintProbeSuccess(influxDBTestStats())
+	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 	if hasSummary(writes[1]) {
 		t.Error("the summary should not be written with every probe")
@@ -628,7 +614,7 @@ func TestInfluxDBStatisticsRideAlongWithProbes(t *testing.T) {
 
 	// Once it has, it comes along again.
 	printer.lastStats = time.Now().Add(-printer.statsInterval)
-	printer.PrintProbeSuccess(influxDBTestStats())
+	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 	if !hasSummary(writes[2]) {
 		t.Error("the summary should be written again once the interval passed")
@@ -640,7 +626,7 @@ func TestInfluxDBStatisticsRideAlongWithProbes(t *testing.T) {
 func TestInfluxDBPrintStartShowsTheIP(t *testing.T) {
 	p := influxDBTestPrinter(t, influxDBTestConfig("http://localhost:8086"))
 
-	s := influxDBTestStats()
+	s := testStats()
 	s.NameResolutionDuration = 12 * time.Millisecond
 
 	t.Run("hostname target", func(t *testing.T) {
@@ -653,7 +639,7 @@ func TestInfluxDBPrintStartShowsTheIP(t *testing.T) {
 	})
 
 	t.Run("IP target", func(t *testing.T) {
-		ipTarget := influxDBTestStats()
+		ipTarget := testStats()
 		ipTarget.Hostname = "93.184.216.34"
 		ipTarget.DestIsIP = true
 
@@ -677,7 +663,7 @@ func TestInfluxDBResolvedIPDoesNotSplitTheSeries(t *testing.T) {
 
 	printer := influxDBTestPrinter(t, influxDBTestConfig(server.URL))
 
-	s := influxDBTestStats()
+	s := testStats()
 	printer.PrintProbeSuccess(s)
 	printer.queue.flush()
 
@@ -791,7 +777,7 @@ func TestInfluxDBStatisticsOmitWhatHasNotHappened(t *testing.T) {
 
 	printer := influxDBTestPrinter(t, influxDBTestConfig(server.URL))
 
-	printer.PrintStatistics(influxDBTestStats())
+	printer.PrintStatistics(testStats())
 	printer.queue.flush()
 
 	line := writes[0][0]

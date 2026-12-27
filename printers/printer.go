@@ -31,9 +31,6 @@ func NewPrinter(cfg Config) (probe.Printer, error) {
 	case cfg.InfluxDBURL != "":
 		return NewInfluxDBPrinter(cfg)
 
-	case cfg.NoColor:
-		return NewPlainPrinter(cfg), nil
-
 	default:
 		return NewColorPrinter(cfg), nil
 	}
