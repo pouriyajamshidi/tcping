@@ -83,6 +83,7 @@ func (q *sendQueue[T]) add(items ...T) {
 // counts them so flush can say so. It must be called with mu held.
 func (q *sendQueue[T]) trim() {
 	if over := len(q.pending) - q.maxUnsent; over > 0 {
+		clear(q.pending[:over])
 		q.pending = q.pending[over:]
 		q.dropped += over
 	}
@@ -134,6 +135,9 @@ func (q *sendQueue[T]) flush() bool {
 		// add appended in the meantime.
 		batch := q.pending[:n:n]
 		q.pending = q.pending[n:]
+		if len(q.pending) == 0 {
+			q.pending = nil
+		}
 		q.mu.Unlock()
 
 		if dropped > 0 {

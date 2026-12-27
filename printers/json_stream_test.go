@@ -293,6 +293,7 @@ func TestJSONStreamAddress(t *testing.T) {
 			if err != nil {
 				t.Fatalf("newJSONStreamWriter(%q) failed: %v", test.address, err)
 			}
+			defer writer.close()
 
 			if writer.url != test.want {
 				t.Errorf("url = %q, want %q", writer.url, test.want)

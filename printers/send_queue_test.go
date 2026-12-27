@@ -66,7 +66,12 @@ func TestSendQueueAddDoesNotWaitOnASend(t *testing.T) {
 	}, func(string, ...any) {})
 
 	q.add(1)
-	go q.flush()
+
+	flushed := make(chan struct{})
+	go func() {
+		q.flush()
+		close(flushed)
+	}()
 	<-entered
 
 	added := make(chan struct{})
@@ -82,6 +87,8 @@ func TestSendQueueAddDoesNotWaitOnASend(t *testing.T) {
 	}
 
 	close(release)
+	<-flushed
+	q.close()
 }
 
 // With no interval, what is added goes out right away, which is what keeps
@@ -113,6 +120,7 @@ func TestSendQueueWithNoIntervalSendsRightAway(t *testing.T) {
 func TestSendQueueTriesAgainAfterAFailure(t *testing.T) {
 	r := &queueRecorder{failures: 1}
 	q := newSendQueue(time.Hour, 1000, 0, r.send, r.printError)
+	defer q.close()
 
 	q.add(1, 2)
 	if q.flush() {
@@ -134,6 +142,7 @@ func TestSendQueueTriesAgainAfterAFailure(t *testing.T) {
 func TestSendQueueDropsTheOldestWhenFull(t *testing.T) {
 	r := &queueRecorder{}
 	q := newSendQueue(time.Hour, 1000, 3, r.send, r.printError)
+	defer q.close()
 
 	for i := range 5 {
 		q.add(i)
@@ -156,6 +165,7 @@ func TestSendQueueDropsTheOldestWhenFull(t *testing.T) {
 func TestSendQueueSendsInBatches(t *testing.T) {
 	r := &queueRecorder{}
 	q := newSendQueue(time.Hour, 1000, 0, r.send, r.printError)
+	defer q.close()
 
 	for i := range 2*1000 + 1 {
 		q.add(i)
