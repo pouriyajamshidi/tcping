@@ -166,8 +166,10 @@ func TestHTTPing_FullPageWaitsForTheBody(t *testing.T) {
 	if want := int64(len("start of a big page, and the rest of it")); result.BodySize != want {
 		t.Errorf("BodySize = %d, want %d", result.BodySize, want)
 	}
-	if result.DownloadDuration < 300*time.Millisecond {
-		t.Errorf("DownloadDuration = %v, want at least the 300ms the body took", result.DownloadDuration)
+	// The server starts its 300ms wait a moment before the client sees the
+	// first byte, so the download can come out slightly under 300ms.
+	if result.DownloadDuration < 250*time.Millisecond {
+		t.Errorf("DownloadDuration = %v, want it to cover the 300ms the body took", result.DownloadDuration)
 	}
 }
 
