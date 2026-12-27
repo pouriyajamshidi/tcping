@@ -102,9 +102,10 @@ func httpProbeDetails(s *stats.Statistics, verbose bool) string {
 // probeFailureReason is the part of a failed probe line that says why, e.g.
 // " (network unreachable)". A timeout or a refusal is what "No reply" already
 // means, and an HTTP status is on the line already, so those add nothing here.
+// A 407 is the exception, as its reason says that the proxy sent it.
 // UDP still says whether something refused us or nothing answered.
 func probeFailureReason(s *stats.Statistics) string {
-	if s.HTTP.StatusCode >= http.StatusBadRequest {
+	if s.HTTP.StatusCode >= http.StatusBadRequest && s.FailureReason == s.HTTP.Status {
 		return ""
 	}
 

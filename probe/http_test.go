@@ -572,6 +572,61 @@ func TestHTTPing_ThroughSOCKS5Proxy(t *testing.T) {
 	}
 }
 
+// A failure that comes from the proxy has to name it, or the target gets the
+// blame.
+func TestHTTPing_NamesTheProxyThatFailed(t *testing.T) {
+	down := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), reservedButClosedPort(t))
+	// One each, as a fake proxy serves a single probe.
+	httpWantsLogin, _ := fakeHTTPProxy(t, "407 Proxy Authentication Required")
+	httpsWantsLogin, _ := fakeHTTPProxy(t, "407 Proxy Authentication Required")
+	socksWantsLogin, _ := fakeSOCKS5Proxy(t, true, 0)
+	socksRefuses, _ := fakeSOCKS5Proxy(t, false, 5)
+
+	untrusted := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	t.Cleanup(untrusted.Close)
+
+	tests := []struct {
+		name      string
+		scheme    string
+		proxyAddr netip.AddrPort
+		target    string
+		want      string
+	}{
+		{"down, http target", "http", down, "http://example.com", "could not connect to the proxy: connection refused"},
+		{"down, https target", "http", down, "https://example.com", "could not connect to the proxy: connection refused"},
+		{"https proxy down", "https", down, "https://example.com", "could not connect to the proxy: connection refused"},
+		{"socks5 proxy down", "socks5", down, "https://example.com", "could not connect to the proxy: connection refused"},
+		{"untrusted certificate", "https", netip.MustParseAddrPort(untrusted.Listener.Addr().String()), "https://example.com", "could not connect to the proxy: certificate not trusted"},
+		{"TLS that never answers", "https", silentProxy(t), "https://example.com", "could not connect to the proxy: timed out"},
+		{"login, http target", "http", httpWantsLogin, "http://example.com", "the proxy answered 407 Proxy Authentication Required"},
+		{"login, https target", "http", httpsWantsLogin, "https://example.com", "the proxy answered 407 Proxy Authentication Required"},
+		{"socks5 login", "socks5", socksWantsLogin, "http://example.com", "the SOCKS5 proxy could not connect: no acceptable authentication methods"},
+		{"socks5 target refused", "socks5", socksRefuses, "http://example.com", "the SOCKS5 proxy could not connect: connection refused"},
+		// The proxy may be waiting for the target here, so it gets no blame.
+		{"never answers", "http", silentProxy(t), "https://example.com", "timed out"},
+		{"socks5 never answers", "socks5", silentProxy(t), "https://example.com", "timed out"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := HTTPing{
+				timeout:   500 * time.Millisecond,
+				url:       tt.target,
+				proxy:     &url.URL{Scheme: tt.scheme, Host: tt.proxyAddr.String()},
+				proxyAddr: tt.proxyAddr,
+			}
+
+			_, err := h.Ping(context.Background(), netip.Addr{})
+			if err == nil {
+				t.Fatal("Ping() error = nil, want the probe to fail")
+			}
+			if got := failureReason(err); got != tt.want {
+				t.Errorf("failureReason() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestHTTPing_ConnectionRefused(t *testing.T) {
 	port := reservedButClosedPort(t)
 

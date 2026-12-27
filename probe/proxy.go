@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strings"
 
 	"github.com/pouriyajamshidi/tcping/v3/internal/version"
 )
@@ -20,6 +21,21 @@ import (
 // a timeout here is not reported as if it came from the target.
 func proxyConnectError(err error) error {
 	return fmt.Errorf("could not connect to the proxy: %s", failureReason(err))
+}
+
+// socks5Error names the proxy in an error from Go's own SOCKS5 client, which
+// HTTP probes use. Any other error comes back as it is. So does a timeout, as
+// the proxy may have been waiting for the target.
+func socks5Error(err error) error {
+	var opErr *net.OpError
+	if !errors.As(err, &opErr) || opErr.Op != "socks connect" || opErr.Timeout() {
+		return err
+	}
+
+	// Go puts "unknown error" in front of the reasons it does know.
+	reason := strings.TrimPrefix(failureReason(opErr), "unknown error ")
+
+	return fmt.Errorf("the SOCKS5 proxy could not connect: %s", reason)
 }
 
 // httpConnect asks an HTTP proxy to open a connection to target, which is

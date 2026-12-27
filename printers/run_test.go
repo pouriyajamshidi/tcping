@@ -911,6 +911,20 @@ func TestRunTranscript_FailureReason(t *testing.T) {
 		wantLines(t, out, "HTTP_conn=1 status=404\n")
 	})
 
+	t.Run("a login the proxy wants is not the target's status", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusProxyAuthRequired)
+		}))
+		t.Cleanup(srv.Close)
+
+		cfg := httpConfig(t, srv, config.HTTP)
+		cfg.Proxy, _ = url.Parse(srv.URL)
+		cfg.ProxyAddr = netip.AddrPortFrom(cfg.IP, cfg.Port)
+		out := run(t, cfg, newHTTPing)
+
+		wantLines(t, out, "HTTP_conn=1 status=407 (the proxy answered 407 Proxy Authentication Required)\n")
+	})
+
 	t.Run("a refusal is what no reply means", func(t *testing.T) {
 		listener, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {

@@ -10,6 +10,7 @@ import (
 	"net/http/httptrace"
 	"net/netip"
 	"net/url"
+	"sync/atomic"
 	"time"
 
 	"github.com/pouriyajamshidi/tcping/v3/internal/version"
@@ -73,6 +74,14 @@ func (h HTTPing) transport(d net.Dialer, connectTo netip.AddrPort) *http.Transpo
 			InsecureSkipVerify: h.skipTLSVerify,
 		},
 		TLSHandshakeTimeout: h.timeout,
+		// Go's own error for a proxy that turns down a CONNECT is only the
+		// text of the status, which reads as if the target sent it.
+		OnProxyConnectResponse: func(_ context.Context, _ *url.URL, _ *http.Request, resp *http.Response) error {
+			if resp.StatusCode != http.StatusOK {
+				return fmt.Errorf("the proxy answered %s", resp.Status)
+			}
+			return nil
+		},
 	}
 }
 
@@ -105,6 +114,11 @@ func (h HTTPing) Ping(ctx context.Context, ip netip.Addr) (Result, error) {
 	var connectStart, tlsStart, firstByte time.Time
 	start := time.Now()
 
+	// Whether we got as far as the proxy, with its TLS handshake done if it
+	// is an https:// one. Atomic, as a dial can outlive a request that timed
+	// out.
+	var proxyReached atomic.Bool
+
 	// These timings are what an HTTP probe can tell us that a plain TCP
 	// connect cannot: where the time went.
 	trace := &httptrace.ClientTrace{
@@ -113,12 +127,16 @@ func (h HTTPing) Ping(ctx context.Context, ip netip.Addr) (Result, error) {
 		ConnectDone: func(_, _ string, err error) {
 			if err == nil {
 				result.ConnectDuration = time.Since(connectStart)
+				if h.proxy != nil && h.proxy.Scheme != "https" {
+					proxyReached.Store(true)
+				}
 			}
 		},
 		TLSHandshakeStart: func() { tlsStart = time.Now() },
 		TLSHandshakeDone: func(_ tls.ConnectionState, err error) {
 			if err == nil {
 				result.TLSDuration = time.Since(tlsStart)
+				proxyReached.Store(true)
 			}
 		},
 		GotFirstResponseByte: func() {
@@ -141,7 +159,10 @@ func (h HTTPing) Ping(ctx context.Context, ip netip.Addr) (Result, error) {
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return Result{}, err
+		if h.proxy != nil && !proxyReached.Load() {
+			return Result{}, proxyConnectError(err)
+		}
+		return Result{}, socks5Error(err)
 	}
 	// Without --full-page the body is left unread. On a big page the probe
 	// would otherwise time the download, or run into the timeout, instead of
@@ -160,6 +181,12 @@ func (h HTTPing) Ping(ctx context.Context, ip netip.Addr) (Result, error) {
 		if len(resp.TLS.PeerCertificates) > 0 {
 			result.CertExpiry = resp.TLS.PeerCertificates[0].NotAfter
 		}
+	}
+
+	// Only a proxy asks for a login with a 407, so this is not the target's
+	// answer.
+	if h.proxy != nil && resp.StatusCode == http.StatusProxyAuthRequired {
+		return result, fmt.Errorf("the proxy answered %s", resp.Status)
 	}
 
 	// An HTTP error is a failed probe: the host answers but is not serving.
