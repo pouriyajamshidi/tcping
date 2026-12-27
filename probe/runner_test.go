@@ -557,29 +557,12 @@ func TestRun_PrintsNameResolutionDurationOnSuccessfulRetryResolve(t *testing.T) 
 // A failed retry-resolve has no successful resolution to report a duration
 // for - PrintError already covers it.
 func TestRun_DoesNotPrintNameResolutionDurationOnFailedRetryResolve(t *testing.T) {
-	// A UDP socket that reads and discards every packet without ever
-	// replying, so a lookup against it reliably times out instead of
-	// racily depending on real network/DNS behavior.
-	blackhole, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP("127.0.0.1")})
-	if err != nil {
-		t.Fatalf("failed to start UDP listener: %v", err)
-	}
-	defer blackhole.Close()
-	go func() {
-		buf := make([]byte, 512)
-		for {
-			if _, _, err := blackhole.ReadFrom(buf); err != nil {
-				return
-			}
-		}
-	}()
-
 	pinger := alwaysFails()
 	cfg := config.Config{
 		IntervalBetweenProbes:      5 * time.Millisecond,
 		ProbesBeforeQuit:           2,
 		RetryResolveAfterNFailures: 1,
-		Resolver:                   newTestResolver(t, blackhole.LocalAddr().String(), 200*time.Millisecond),
+		Resolver:                   newTestResolver(t, udpBlackhole(t, nil).String(), 200*time.Millisecond),
 	}
 	p, printer := newTestRunner(pinger, cfg)
 	p.statistics.Hostname = "example.com"
@@ -603,28 +586,12 @@ func TestRun_DoesNotPrintNameResolutionDurationOnFailedRetryResolve(t *testing.T
 // A failed lookup before a probe is counted, so it can reach the outputs
 // and not only the terminal. The probe still runs against the old address.
 func TestRun_ResolveEveryProbe_CountsFailedLookups(t *testing.T) {
-	// A UDP socket that reads and discards every packet without ever
-	// replying, so every lookup against it times out.
-	blackhole, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP("127.0.0.1")})
-	if err != nil {
-		t.Fatalf("failed to start UDP listener: %v", err)
-	}
-	defer blackhole.Close()
-	go func() {
-		buf := make([]byte, 512)
-		for {
-			if _, _, err := blackhole.ReadFrom(buf); err != nil {
-				return
-			}
-		}
-	}()
-
 	pinger := alwaysSucceeds()
 	cfg := config.Config{
 		IntervalBetweenProbes: 5 * time.Millisecond,
 		ProbesBeforeQuit:      2,
 		ResolveEveryProbe:     true,
-		Resolver:              newTestResolver(t, blackhole.LocalAddr().String(), 200*time.Millisecond),
+		Resolver:              newTestResolver(t, udpBlackhole(t, nil).String(), 200*time.Millisecond),
 	}
 	p, printer := newTestRunner(pinger, cfg)
 	p.statistics.Hostname = "example.com"
@@ -991,11 +958,13 @@ func TestRun_CancelledProbeIsNotAFailure(t *testing.T) {
 // the DNS server, and the lookup must not be reported as a failed one.
 func TestRun_CancelledLookupIsNotAFailure(t *testing.T) {
 	tests := []struct {
-		name string
-		cfg  config.Config
+		name           string
+		cfg            config.Config
+		pinger         func() *fakePinger
+		mustSkipPinger bool
 	}{
-		{"-r", config.Config{RetryResolveAfterNFailures: 1}},
-		{"--resolve-every-probe", config.Config{ResolveEveryProbe: true}},
+		{"-r", config.Config{RetryResolveAfterNFailures: 1}, alwaysFails, false},
+		{"--resolve-every-probe", config.Config{ResolveEveryProbe: true}, alwaysSucceeds, true},
 	}
 
 	for _, tt := range tests {
@@ -1003,27 +972,11 @@ func TestRun_CancelledLookupIsNotAFailure(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 
-			// A DNS server that never replies. The user interrupts as soon as
-			// the lookup reaches it.
-			blackhole, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP("127.0.0.1")})
-			if err != nil {
-				t.Fatalf("failed to start UDP listener: %v", err)
-			}
-			defer blackhole.Close()
-			go func() {
-				buf := make([]byte, 512)
-				for {
-					if _, _, err := blackhole.ReadFrom(buf); err != nil {
-						return
-					}
-					cancel()
-				}
-			}()
-
 			// No DNS timeout, so only the cancellation can end the lookup.
-			tt.cfg.Resolver = newTestResolver(t, blackhole.LocalAddr().String(), 0)
+			tt.cfg.Resolver = newTestResolver(t, udpBlackhole(t, cancel).String(), 0)
 			tt.cfg.IntervalBetweenProbes = time.Millisecond
-			p, printer := newTestRunner(alwaysFails(), tt.cfg)
+			pinger := tt.pinger()
+			p, printer := newTestRunner(pinger, tt.cfg)
 			p.statistics.Hostname = "example.com"
 
 			done := make(chan struct{})
@@ -1043,6 +996,9 @@ func TestRun_CancelledLookupIsNotAFailure(t *testing.T) {
 			}
 			if got := printer.snapshot().errorCalls; got != 0 {
 				t.Errorf("PrintError called %d times, want 0", got)
+			}
+			if tt.mustSkipPinger && pinger.calls() != 0 {
+				t.Errorf("Ping called %d times, want 0: a cancelled lookup must not proceed to probe", pinger.calls())
 			}
 		})
 	}

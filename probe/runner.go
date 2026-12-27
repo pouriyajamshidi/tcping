@@ -12,7 +12,6 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
-	"strconv"
 	"syscall"
 	"time"
 
@@ -23,7 +22,7 @@ import (
 
 // address is the "ip:port" a probe dials.
 func address(ip netip.Addr, port uint16) string {
-	return net.JoinHostPort(ip.String(), strconv.Itoa(int(port)))
+	return netip.AddrPortFrom(ip, port).String()
 }
 
 // dialer builds the net.Dialer for one probe on the given network ("tcp" or
@@ -331,6 +330,9 @@ func (p *Runner) Run(ctx context.Context) {
 		if p.config.ResolveEveryProbe && !p.statistics.DestIsIP {
 			// The probe reports how long this took.
 			p.statistics.ResolvedThisProbe = p.resolveHostname(ctx)
+			if ctx.Err() != nil {
+				return true
+			}
 		}
 
 		pingTime := time.Now()

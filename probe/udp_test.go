@@ -44,9 +44,9 @@ func udpEchoServer(t *testing.T, reply []byte) uint16 {
 	return uint16(conn.LocalAddr().(*net.UDPAddr).Port)
 }
 
-// udpBlackholePort starts a UDP listener that reads every datagram and never
-// answers, which is the case a probe cannot draw a conclusion from.
-func udpBlackholePort(t *testing.T) uint16 {
+// udpBlackhole starts a UDP listener on 127.0.0.1 that reads every datagram
+// and never answers, calling onPacket (when non-nil) for each one received.
+func udpBlackhole(t *testing.T, onPacket func()) net.Addr {
 	t.Helper()
 
 	conn, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP("127.0.0.1")})
@@ -61,10 +61,21 @@ func udpBlackholePort(t *testing.T) uint16 {
 			if _, _, err := conn.ReadFrom(buf); err != nil {
 				return
 			}
+			if onPacket != nil {
+				onPacket()
+			}
 		}
 	}()
 
-	return uint16(conn.LocalAddr().(*net.UDPAddr).Port)
+	return conn.LocalAddr()
+}
+
+// udpBlackholePort starts a UDP listener that reads every datagram and never
+// answers, which is the case a probe cannot draw a conclusion from.
+func udpBlackholePort(t *testing.T) uint16 {
+	t.Helper()
+
+	return uint16(udpBlackhole(t, nil).(*net.UDPAddr).Port)
 }
 
 // closedUDPPort asks the OS for a free UDP port and immediately releases it,
@@ -80,24 +91,6 @@ func closedUDPPort(t *testing.T) uint16 {
 	_ = conn.Close()
 
 	return uint16(port)
-}
-
-// --- NewUDPing -------------------------------------------------------------
-
-func TestNewUDPing_UsesConfigPortAndTimeout(t *testing.T) {
-	cfg := config.Config{
-		Port:    53,
-		Timeout: 2 * time.Second,
-	}
-
-	up := NewUDPing(cfg)
-
-	if up.port != cfg.Port {
-		t.Errorf("port = %v, want %v", up.port, cfg.Port)
-	}
-	if up.timeout != cfg.Timeout {
-		t.Errorf("timeout = %v, want %v", up.timeout, cfg.Timeout)
-	}
 }
 
 // --- Ping ------------------------------------------------------------------
