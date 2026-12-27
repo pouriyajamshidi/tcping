@@ -134,6 +134,7 @@ func (h HTTPing) Ping(ctx context.Context, ip netip.Addr) (Result, error) {
 			return http.ErrUseLastResponse
 		},
 	}
+	defer client.CloseIdleConnections()
 
 	resp, err := client.Do(req)
 	if err != nil {
