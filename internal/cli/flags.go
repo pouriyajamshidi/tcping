@@ -447,7 +447,7 @@ func (f *flags) validate() error {
 		if !strings.Contains(address, "://") {
 			address = "http://" + address
 		}
-		if err := checkIPv6Brackets(address); err != nil {
+		if err := checkIPv6URL(address); err != nil {
 			return err
 		}
 	}

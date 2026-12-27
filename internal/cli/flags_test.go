@@ -351,6 +351,11 @@ func TestValidateRejectsFlagsThatDoNotGoTogether(t *testing.T) {
 			want:  `invalid URL "http://user:pass@::1:3128", an IPv6 address needs brackets, like "http://[::1]"`,
 		},
 		{
+			name:  "proxy with a zone that is not escaped",
+			flags: flags{proxy: "socks5://[fe80::1%eth0]:1080", intervalBetweenProbes: 1},
+			want:  `the % before the zone is written %25 in a URL, like "socks5://[fe80::1%25eth0]"`,
+		},
+		{
 			name:  "UDP server and JSON server at once",
 			flags: flags{udpServer: true, jsonServer: true, intervalBetweenProbes: 1},
 			want:  "only one of --udp-server and --json-server can be used",

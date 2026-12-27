@@ -157,6 +157,8 @@ func TestProcessUserInputRejectsBadTargets(t *testing.T) {
 		{args: "::1:18081", want: `no port found in "::1:18081", an IPv6 address needs brackets before a port, like "[::1]:53"`},
 		{args: "--udp-server ::1:53", want: `no port found in "::1:53", an IPv6 address needs brackets before a port, like "[::1]:53"`},
 		{args: "--json-server fe80::1%eth0", want: `no port found in "fe80::1%eth0", an IPv6 address needs brackets before a port, like "[::1]:53"`},
+		{args: "tcp://[fe80::1%eth0]:53 443", want: `invalid URL "tcp://[fe80::1%eth0]:53", the % before the zone is written %25 in a URL, like "tcp://[fe80::1%25eth0]"`},
+		{args: "https://[fe80::1%eth0]/a%25b", want: `invalid URL "https://[fe80::1%eth0]/a%25b", the % before the zone is written %25 in a URL, like "https://[fe80::1%25eth0]"`},
 		{args: "[::1]:443 80", want: `"[::1]:443" already has a port, give either host:port or host port`},
 	}
 

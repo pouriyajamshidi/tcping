@@ -95,9 +95,10 @@ func defaultPort(protocol config.Protocol) string {
 	return "80"
 }
 
-// checkIPv6Brackets refuses a URL whose host is an IPv6 address without
-// brackets, as url.Parse can take the last part of the address for a port.
-func checkIPv6Brackets(rawURL string) error {
+// checkIPv6URL refuses a URL whose host is an IPv6 address without brackets, as
+// url.Parse can take the last part of the address for a port. It also refuses
+// a zone that starts with a plain %.
+func checkIPv6URL(rawURL string) error {
 	// The login, path and query can have colons too, so leave them out.
 	scheme, host, _ := strings.Cut(rawURL, "://")
 	if i := strings.IndexAny(host, "/?#"); i != -1 {
@@ -107,6 +108,10 @@ func checkIPv6Brackets(rawURL string) error {
 
 	if isBareIPv6(host) {
 		return fmt.Errorf("invalid URL %q, an IPv6 address needs brackets, like \"%s://[::1]\" or \"%s://[::1]:53\"", rawURL, scheme, scheme)
+	}
+
+	if strings.HasPrefix(host, "[") && strings.Contains(host, "%") && !strings.Contains(host, "%25") {
+		return fmt.Errorf("invalid URL %q, the %% before the zone is written %%25 in a URL, like \"%s://[fe80::1%%25eth0]\"", rawURL, scheme)
 	}
 
 	return nil
@@ -136,7 +141,7 @@ func parseTarget(args []string) (probeTarget, error) {
 		return probeTarget{hostname: host, port: port, protocol: config.TCP}, nil
 	}
 
-	if err := checkIPv6Brackets(args[0]); err != nil {
+	if err := checkIPv6URL(args[0]); err != nil {
 		return probeTarget{}, err
 	}
 
