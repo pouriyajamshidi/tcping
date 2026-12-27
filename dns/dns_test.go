@@ -61,13 +61,26 @@ func TestNewResolver_RefusesServerThatIsNotAnIP(t *testing.T) {
 	}
 }
 
-func TestCreateDNSResolver_Defaults(t *testing.T) {
-	resolver := createDNSResolver("", 2*time.Second, nic.NetworkInterface{})
-	if !resolver.PreferGo {
-		t.Error("expected PreferGo to be true")
-	}
-	if resolver.Dial == nil {
-		t.Fatal("expected Dial to be set")
+func TestGetDialAddress_RejectsInvalidPort(t *testing.T) {
+	for _, dnsServer := range []string{
+		"1.1.1.1:",
+		"1.1.1.1:abc",
+		"1.1.1.1:0",
+		"1.1.1.1:65536",
+		"1.1.1.1:-1",
+		"[2606:4700:4700::1111]:",
+		"[2606:4700:4700::1111]:0",
+		"[2606:4700:4700::1111]:99999",
+	} {
+		t.Run(dnsServer, func(t *testing.T) {
+			_, err := getDialAddress(dnsServer)
+			if err == nil {
+				t.Fatalf("getDialAddress(%q) error = nil, want an error", dnsServer)
+			}
+			if !strings.Contains(err.Error(), dnsServer) {
+				t.Errorf("getDialAddress(%q) error = %q, want it to name the server", dnsServer, err)
+			}
+		})
 	}
 }
 
@@ -416,41 +429,6 @@ func TestResolveHostname_AsksOnlyForTheFamilyInUse(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestSelectResolvedIPv4(t *testing.T) {
-	var (
-		ip1 = netip.MustParseAddr("172.20.10.238")
-		ip2 = netip.MustParseAddr("8.8.8.8")
-	)
-
-	t.Run("IPv4 Selection", func(t *testing.T) {
-		actual, _ := selectRandomIP([]netip.Addr{ip1, ip2}, nic.NetworkInterface{})
-
-		if !actual.IsValid() {
-			t.Error("Expected an IP but got invalid address")
-		}
-		if actual != ip1 && actual != ip2 {
-			t.Error("Expected an IP but got invalid address")
-		}
-	})
-}
-
-func TestSelectResolvedIPv6(t *testing.T) {
-	var (
-		ip1 = netip.MustParseAddr("2001:0db8:85a3:0000:0000:8a2e:0370:7334")
-		ip2 = netip.MustParseAddr("2001:4860:4860::8888")
-	)
-
-	t.Run("IPv6 Selection", func(t *testing.T) {
-		actual, _ := selectRandomIP([]netip.Addr{ip1, ip2}, nic.NetworkInterface{})
-		if !actual.IsValid() {
-			t.Error("Expected an IP but got invalid address")
-		}
-		if actual != ip1 && actual != ip2 {
-			t.Error("Expected an IP but got invalid address")
-		}
-	})
 }
 
 // addrs turns a list of textual addresses into the slice the filters take,

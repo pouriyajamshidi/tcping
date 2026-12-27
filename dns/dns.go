@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/netip"
+	"strconv"
 	"strings"
 	"time"
 
@@ -51,7 +52,12 @@ func getDialAddress(dnsServer string) (string, error) {
 		return "", fmt.Errorf("invalid DNS server %q: want an IP address with an optional port, like 1.1.1.1, 1.1.1.1:53, 2606:4700:4700::1111 or [2606:4700:4700::1111]:53", dnsServer)
 	}
 
-	return net.JoinHostPort(ip.String(), port), nil
+	portNum, err := strconv.ParseUint(port, 10, 16)
+	if err != nil || portNum == 0 {
+		return "", fmt.Errorf("invalid DNS server %q: port must be a number between 1 and 65535", dnsServer)
+	}
+
+	return netip.AddrPortFrom(ip, uint16(portNum)).String(), nil
 }
 
 // localAddrForDial returns the net.Addr net.Dialer.LocalAddr should use to
@@ -175,12 +181,10 @@ func selectRandomIP(ipAddrs []netip.Addr, networkInterface nic.NetworkInterface)
 }
 
 func unmapAddresses(ipAddrs []netip.Addr) []netip.Addr {
-	ipList := make([]netip.Addr, len(ipAddrs))
-
 	for i, ip := range ipAddrs {
-		ipList[i] = ip.Unmap()
+		ipAddrs[i] = ip.Unmap()
 	}
-	return ipList
+	return ipAddrs
 }
 
 // ResolveHostname handles hostname resolution, giving up after r.timeout
