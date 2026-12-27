@@ -72,7 +72,10 @@ func (t Tcping) pingThroughProxy(ctx context.Context) (Result, error) {
 	result := Result{LocalAddr: rawConn.LocalAddr()}
 
 	if t.proxy.Scheme == "socks5" || t.proxy.Scheme == "socks5h" {
-		return result, socks5Connect(rawConn, t.hostname, t.port, t.proxy.User)
+		if err := socks5Connect(rawConn, t.hostname, t.port, t.proxy.User); err != nil {
+			return result, proxyHangUpError(err)
+		}
+		return result, nil
 	}
 
 	var conn net.Conn = rawConn
@@ -89,7 +92,11 @@ func (t Tcping) pingThroughProxy(ctx context.Context) (Result, error) {
 
 	target := net.JoinHostPort(t.hostname, strconv.Itoa(int(t.port)))
 
-	return result, httpConnect(conn, target, t.proxy.User)
+	if err := httpConnect(conn, target, t.proxy.User); err != nil {
+		return result, proxyHangUpError(err)
+	}
+
+	return result, nil
 }
 
 // Ping dials ip:port, sourcing the connection from the configured network

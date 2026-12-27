@@ -12,8 +12,10 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"syscall"
 
 	"github.com/pouriyajamshidi/tcping/v3/internal/version"
+	"github.com/pouriyajamshidi/tcping/v3/stats"
 )
 
 // proxyConnectError says that the probe never got as far as the proxy, so the
@@ -23,6 +25,21 @@ func proxyConnectError(err error) error {
 	return fmt.Errorf("could not connect to the proxy: %s", failureReason(err))
 }
 
+// proxyHangUpError names the proxy when it closed the connection instead of
+// answering, which is a bare "EOF" or "connection reset" otherwise. Any other
+// error comes back as it is.
+func proxyHangUpError(err error) error {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.EPIPE) || failureReason(err) == stats.FailureReset ||
+		// Go's HTTP client says this when the proxy was quicker to hang up
+		// than we were to send the request. It has no error value to check.
+		strings.HasSuffix(err.Error(), "server closed idle connection") {
+		return errors.New("the proxy closed the connection")
+	}
+
+	return err
+}
+
 // socks5Error names the proxy in an error from Go's own SOCKS5 client, which
 // HTTP probes use. Any other error comes back as it is. So does a timeout, as
 // the proxy may have been waiting for the target.
@@ -30,6 +47,10 @@ func socks5Error(err error) error {
 	var opErr *net.OpError
 	if !errors.As(err, &opErr) || opErr.Op != "socks connect" || opErr.Timeout() {
 		return err
+	}
+
+	if hangUp := proxyHangUpError(opErr); hangUp != error(opErr) {
+		return hangUp
 	}
 
 	// Go puts "unknown error" in front of the reasons it does know.

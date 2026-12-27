@@ -296,6 +296,117 @@ func silentProxy(t *testing.T) netip.AddrPort {
 	return netip.MustParseAddrPort(l.Addr().String())
 }
 
+// hangUpProxy accepts connections and drops them without an answer. With
+// waitForRequest it reads what the probe has to say first, and with reset it
+// ends in a reset instead of a normal close.
+func hangUpProxy(t *testing.T, waitForRequest, reset bool) netip.AddrPort {
+	t.Helper()
+
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("hang up proxy: %v", err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+
+			if waitForRequest {
+				_, _ = conn.Read(make([]byte, 4096))
+			}
+			if reset {
+				_ = conn.(*net.TCPConn).SetLinger(0)
+			}
+			_ = conn.Close()
+		}
+	}()
+
+	return netip.MustParseAddrPort(l.Addr().String())
+}
+
+// A proxy that hangs up is not the target hanging up, whichever way it does
+// it and whichever probe it does it to.
+func TestPing_ThroughProxyThatHangsUp(t *testing.T) {
+	hangUps := []struct {
+		name                  string
+		waitForRequest, reset bool
+	}{
+		{"closes right away", false, false},
+		{"closes after the request", true, false},
+		{"resets after the request", true, true},
+	}
+
+	for _, tt := range hangUps {
+		for _, scheme := range []string{"http", "socks5"} {
+			proxyAddr := hangUpProxy(t, tt.waitForRequest, tt.reset)
+			proxy := &url.URL{Scheme: scheme, Host: proxyAddr.String()}
+
+			pingers := map[string]Pinger{
+				"tcp":   Tcping{timeout: 2 * time.Second, hostname: "example.com", port: 22, proxy: proxy, proxyAddr: proxyAddr},
+				"http":  HTTPing{timeout: 2 * time.Second, url: "http://example.com", proxy: proxy, proxyAddr: proxyAddr},
+				"https": HTTPing{timeout: 2 * time.Second, url: "https://example.com", proxy: proxy, proxyAddr: proxyAddr},
+			}
+
+			for target, pinger := range pingers {
+				t.Run(tt.name+"/"+scheme+" proxy/"+target, func(t *testing.T) {
+					// Who is quicker differs from run to run, and so does the
+					// error Go comes up with.
+					for range 20 {
+						_, err := pinger.Ping(context.Background(), netip.Addr{})
+						if err == nil {
+							t.Fatal("Ping() error = nil, want the probe to fail")
+						}
+
+						want := "the proxy closed the connection"
+						if got := failureReason(err); got != want {
+							t.Fatalf("failureReason() = %q, want %q", got, want)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+// Once the proxy has let us through, it can just as well be the target that
+// hung up, so the proxy gets no blame.
+func TestPing_HangUpBehindTheProxyDoesNotBlameIt(t *testing.T) {
+	httpProxy, _ := fakeHTTPProxy(t, "200 Connection established")
+	socks5Proxy, _ := fakeSOCKS5Proxy(t, false, 0)
+
+	tests := []struct {
+		scheme    string
+		proxyAddr netip.AddrPort
+		target    string
+	}{
+		{"http", httpProxy, "https://example.com"},
+		{"socks5", socks5Proxy, "http://example.com"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.scheme, func(t *testing.T) {
+			h := HTTPing{
+				timeout:   2 * time.Second,
+				url:       tt.target,
+				proxy:     &url.URL{Scheme: tt.scheme, Host: tt.proxyAddr.String()},
+				proxyAddr: tt.proxyAddr,
+			}
+
+			_, err := h.Ping(context.Background(), netip.Addr{})
+			if err == nil {
+				t.Fatal("Ping() error = nil, want the probe to fail")
+			}
+			if got := failureReason(err); strings.Contains(got, "proxy") {
+				t.Errorf("failureReason() = %q, want no word about the proxy", got)
+			}
+		})
+	}
+}
+
 // The probe asks the proxy for the hostname, not an IP, and dials the proxy
 // address looked up at startup: neither the target nor the proxy's hostname
 // resolves, so that is the only way it can succeed.

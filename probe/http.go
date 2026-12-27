@@ -119,6 +119,10 @@ func (h HTTPing) Ping(ctx context.Context, ip netip.Addr) (Result, error) {
 	// out.
 	var proxyReached atomic.Bool
 
+	// Whether an HTTP proxy let us through to an https:// target. From then
+	// on, we cannot tell which of the two hung up.
+	var tunnelOpen atomic.Bool
+
 	// These timings are what an HTTP probe can tell us that a plain TCP
 	// connect cannot: where the time went.
 	trace := &httptrace.ClientTrace{
@@ -132,7 +136,13 @@ func (h HTTPing) Ping(ctx context.Context, ip netip.Addr) (Result, error) {
 				}
 			}
 		},
-		TLSHandshakeStart: func() { tlsStart = time.Now() },
+		TLSHandshakeStart: func() {
+			tlsStart = time.Now()
+			// The first handshake with an https:// proxy is the proxy's own.
+			if proxyReached.Load() {
+				tunnelOpen.Store(true)
+			}
+		},
 		TLSHandshakeDone: func(_ tls.ConnectionState, err error) {
 			if err == nil {
 				result.TLSDuration = time.Since(tlsStart)
@@ -159,10 +169,17 @@ func (h HTTPing) Ping(ctx context.Context, ip netip.Addr) (Result, error) {
 
 	resp, err := client.Do(req)
 	if err != nil {
-		if h.proxy != nil && !proxyReached.Load() {
+		switch {
+		case h.proxy == nil:
+			return Result{}, err
+		case !proxyReached.Load():
 			return Result{}, proxyConnectError(err)
+		case h.proxy.Scheme == "socks5" || h.proxy.Scheme == "socks5h":
+			return Result{}, socks5Error(err)
+		case !tunnelOpen.Load():
+			return Result{}, proxyHangUpError(err)
 		}
-		return Result{}, socks5Error(err)
+		return Result{}, err
 	}
 	// Without --full-page the body is left unread. On a big page the probe
 	// would otherwise time the download, or run into the timeout, instead of
