@@ -821,7 +821,9 @@ func TestRunTranscript_FullPage(t *testing.T) {
 		if ms := msOf(t, out, "time"); ms < 300 {
 			t.Errorf("time=%v ms, want it to cover the 300ms the body took:\n%s", ms, out)
 		}
-		if ms := msOf(t, out, "download"); ms < 300 {
+		// The server starts its 300ms wait a moment before the client sees the
+		// first byte, so the download can come out slightly under 300ms.
+		if ms := msOf(t, out, "download"); ms < 250 {
 			t.Errorf("download=%v ms, want it to cover the 300ms the body took:\n%s", ms, out)
 		}
 	})
