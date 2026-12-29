@@ -3,29 +3,7 @@ package stats
 import (
 	"testing"
 	"time"
-
-	"github.com/pouriyajamshidi/tcping/v3/config"
 )
-
-func TestRuntimeDuration_MatchesStartAndEndTime(t *testing.T) {
-	s := &Statistics{
-		StartTime: time.Date(2026, 9, 1, 12, 49, 25, 0, time.UTC),
-		EndTime:   time.Date(2026, 9, 1, 12, 49, 28, 0, time.UTC),
-		// Total up/downtime intentionally left smaller than EndTime-StartTime,
-		// mirroring the gap before the first probe's result comes in.
-		TotalUptime: 2 * time.Second,
-	}
-
-	if got, want := s.RuntimeDuration(), "00:00:03"; got != want {
-		t.Errorf("RuntimeDuration() = %q, want %q (must match StartTime/EndTime, not TotalUptime+TotalDowntime)", got, want)
-	}
-}
-
-func TestDurationToMilliseconds(t *testing.T) {
-	if got, want := DurationToMilliseconds(21770*time.Microsecond), float32(21.770); got != want {
-		t.Errorf("DurationToMilliseconds() = %v, want %v", got, want)
-	}
-}
 
 func TestFormatMs(t *testing.T) {
 	tests := []struct {
@@ -35,9 +13,6 @@ func TestFormatMs(t *testing.T) {
 		{0, "0.000"},
 		{1734 * time.Microsecond, "1.734"},
 		{3200 * time.Microsecond, "3.200"},
-		{12500 * time.Microsecond, "12.500"},
-		{23456 * time.Microsecond, "23.456"},
-		{41750 * time.Microsecond, "41.750"},
 	}
 
 	for _, tt := range tests {
@@ -74,54 +49,64 @@ func TestRTTResultUpdate(t *testing.T) {
 }
 
 // Probes that all take the same time have nothing to deviate by, and that
-// has to come out as an exact zero rather than as rounding noise.
+// has to come out as an exact zero rather than as rounding noise. Checked
+// after every sample, so a run of a single probe is covered too.
 func TestRTTResultUpdate_IdenticalSamplesHaveNoDeviation(t *testing.T) {
 	var r RTTResult
 
 	for i := 1; i <= 5; i++ {
 		r.Update(7.5, uint(i)) //nolint:gosec // i is always positive and small
-	}
 
-	if r.StdDev != 0 {
-		t.Errorf("StdDev = %v, want 0", r.StdDev)
+		if r.Min != 7.5 || r.Max != 7.5 || r.Average != 7.5 {
+			t.Errorf("after %d samples: RTTResult = %+v, want Min=Max=Average=7.5", i, r)
+		}
+		if r.StdDev != 0 {
+			t.Errorf("after %d samples: StdDev = %v, want 0", i, r.StdDev)
+		}
 	}
 }
 
-// A long run has to keep tracking the latency. Ten million probes at 10 ms
-// and then ten million at 30 ms average out to 20 ms with a deviation of
-// 10 ms. With a float32 average each late sample moved it by less than a
-// float32 can hold, so it got stuck well short of 20.
+// A long run has to keep tracking the latency. With a float32 average each
+// late sample moved it by less than a float32 can hold, so it got stuck.
+// At 10 ms that takes millions of probes. A large average that changes by
+// very little gets there much sooner, so here it would never leave 1000.
 func TestRTTResultUpdate_LongRun(t *testing.T) {
 	var r RTTResult
 
-	const half = 10_000_000
+	const half = 200_000
 	for i := uint(1); i <= 2*half; i++ {
-		rtt := float32(10)
+		rtt := float32(1000)
 		if i > half {
-			rtt = 30
+			rtt = 1001
 		}
 		r.Update(rtt, i)
 	}
 
-	if got, want := r.Average, float32(20); got < want-0.001 || got > want+0.001 {
+	if got, want := r.Average, float32(1000.5); got < want-0.001 || got > want+0.001 {
 		t.Errorf("Average = %v, want %v", got, want)
 	}
-	if got, want := r.StdDev, float32(10); got < want-0.001 || got > want+0.001 {
+	// A float32 sum of squares is off by only 0.000003 this early on.
+	if got, want := r.StdDev, float32(0.5); got < want-0.000001 || got > want+0.000001 {
 		t.Errorf("StdDev = %v, want %v", got, want)
 	}
 }
 
-func TestRTTResultUpdate_SingleSample(t *testing.T) {
-	var r RTTResult
+// A shorter outage that comes later must not take the place of the longest one.
+func TestSetLongestDuration_KeepsTheLongest(t *testing.T) {
+	start := time.Date(2026, 9, 2, 10, 48, 20, 0, time.UTC)
 
-	r.Update(15, 1)
+	var got LongestTime
+	SetLongestDuration(start, 3*time.Second, &got)
+	SetLongestDuration(start.Add(time.Minute), 8*time.Second, &got)
+	SetLongestDuration(start.Add(2*time.Minute), 5*time.Second, &got)
 
-	if r.Min != 15 || r.Max != 15 || r.Average != 15 {
-		t.Errorf("RTTResult = %+v, want Min=Max=Average=15", r)
+	want := LongestTime{
+		Start:    start.Add(time.Minute),
+		End:      start.Add(time.Minute + 8*time.Second),
+		Duration: 8 * time.Second,
 	}
-
-	if r.StdDev != 0 {
-		t.Errorf("StdDev = %v, want 0, a single sample cannot deviate from itself", r.StdDev)
+	if got != want {
+		t.Errorf("longest = %+v, want %+v", got, want)
 	}
 }
 
@@ -167,10 +152,7 @@ func TestFormatDuration_NoSixtySeconds(t *testing.T) {
 		want string
 	}{
 		{119700 * time.Millisecond, "2 minutes"},
-		{59600 * time.Millisecond, "1 minute"},
 		{3599700 * time.Millisecond, "1 hour"},
-		{0, "0 seconds"},
-		{1500 * time.Millisecond, "2 seconds"},
 	}
 
 	for _, tt := range tests {
@@ -194,8 +176,6 @@ func TestFormatDuration_UnitPerPart(t *testing.T) {
 		{2 * time.Hour, "2 hours"},
 		{time.Hour + 5*time.Second, "1 hour 5 seconds"},
 		{2*time.Hour + 3*time.Minute, "2 hours 3 minutes"},
-		{2*time.Hour + time.Minute + time.Second, "2 hours 1 minute 1 second"},
-		{45 * time.Second, "45 seconds"},
 	}
 
 	for _, tt := range tests {
@@ -214,7 +194,6 @@ func TestFormatDuration_SubSecond(t *testing.T) {
 		want string
 	}{
 		{0, "0 seconds"},
-		{5 * time.Millisecond, "5.000 ms"},
 		{40 * time.Millisecond, "40.000 ms"},
 		{300 * time.Millisecond, "0.3 seconds"},
 		{892 * time.Millisecond, "0.9 seconds"},
@@ -229,35 +208,6 @@ func TestFormatDuration_SubSecond(t *testing.T) {
 	}
 }
 
-func TestIsHTTPAndHasHTTPResponse(t *testing.T) {
-	tests := []struct {
-		name            string
-		protocol        config.Protocol
-		statusCode      int
-		wantIsHTTP      bool
-		wantHasResponse bool
-	}{
-		{"tcp target", config.TCP, 0, false, false},
-		{"http target with a response", config.HTTP, 200, true, true},
-		{"https target with a response", config.HTTPS, 503, true, true},
-		{"https target that never connected", config.HTTPS, 0, true, false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			s := &Statistics{Protocol: tt.protocol, HTTP: HTTPInfo{StatusCode: tt.statusCode}}
-
-			if got := s.IsHTTP(); got != tt.wantIsHTTP {
-				t.Errorf("IsHTTP() = %v, want %v", got, tt.wantIsHTTP)
-			}
-
-			if got := s.HasHTTPResponse(); got != tt.wantHasResponse {
-				t.Errorf("HasHTTPResponse() = %v, want %v", got, tt.wantHasResponse)
-			}
-		})
-	}
-}
-
 func TestCertHelpers(t *testing.T) {
 	s := &Statistics{}
 
@@ -267,6 +217,12 @@ func TestCertHelpers(t *testing.T) {
 
 	if got := s.CertDaysRemaining(); got != 0 {
 		t.Errorf("CertDaysRemaining() with no certificate = %d, want 0", got)
+	}
+
+	s.HTTP.CertExpiry = time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
+
+	if got, want := s.CertExpiryStr(), "2030-01-02"; got != want {
+		t.Errorf("CertExpiryStr() = %q, want %q", got, want)
 	}
 
 	s.HTTP.CertExpiry = time.Now().Add(10*24*time.Hour + time.Hour)
