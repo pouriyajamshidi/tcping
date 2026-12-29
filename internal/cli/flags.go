@@ -78,7 +78,14 @@ func permuteArgs(args []string) error {
 
 		if flagsWithValues[option] {
 			if i+1 >= len(args) || isKnownFlag(args[i+1]) {
-				return fmt.Errorf("-%s option requires a value", option)
+				// One dash for the short flags and two for the long ones, no
+				// matter how it was typed, like the help writes them.
+				dashes := "--"
+				if len(option) == 1 {
+					dashes = "-"
+				}
+
+				return fmt.Errorf("%s%s option requires a value", dashes, option)
 			}
 
 			flagArgs = append(flagArgs, arg, args[i+1])

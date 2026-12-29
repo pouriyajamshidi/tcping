@@ -145,7 +145,12 @@ func TestPermuteArgsRejectsAFlagWithoutItsValue(t *testing.T) {
 		{
 			name: "a long flag with nothing after it",
 			args: []string{"example.com", "53", "--dns-server"},
-			want: "-dns-server option requires a value",
+			want: "--dns-server option requires a value",
+		},
+		{
+			name: "a long flag typed with one dash",
+			args: []string{"example.com", "53", "-dns-server"},
+			want: "--dns-server option requires a value",
 		},
 	}
 
