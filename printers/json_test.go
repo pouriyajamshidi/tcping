@@ -300,6 +300,33 @@ func TestJSONPrintStatistics(t *testing.T) {
 	}
 }
 
+// A single reply has no deviation, and on Windows, where the clock moves in
+// bigger steps, a fast reply can take 0 ms. That is still a latency, so it is
+// only left out when there was no reply at all.
+func TestJSONStatisticsKeepZeroLatencies(t *testing.T) {
+	s := testStats()
+	s.RTTResults = stats.RTTResult{}
+
+	s.TotalSuccessfulProbes = 1
+	_, data := printOneJSONEvent(t, Config{}, func(p *JSONPrinter) {
+		p.PrintStatistics(s)
+	})
+
+	wantFields(t, data, map[string]any{
+		"latencyMin":    float64(0),
+		"latencyAvg":    float64(0),
+		"latencyMax":    float64(0),
+		"latencyStdDev": float64(0),
+	})
+
+	s.TotalSuccessfulProbes = 0
+	_, data = printOneJSONEvent(t, Config{}, func(p *JSONPrinter) {
+		p.PrintStatistics(s)
+	})
+
+	wantNoFields(t, data, "latencyMin", "latencyAvg", "latencyMax", "latencyStdDev")
+}
+
 func TestJSONPrintError(t *testing.T) {
 	eventType, data := printOneJSONEvent(t, Config{}, func(p *JSONPrinter) {
 		p.PrintError("could not resolve %s", "example.com")

@@ -175,6 +175,8 @@ type jsonHostnameChange struct {
 	DurationMs string `json:"durationMs"`
 }
 
+// The latencies are pointers so a 0 is still printed. They are only left out
+// when there was no reply at all.
 type jsonStatistics struct {
 	Hostname                string               `json:"hostname,omitempty"`
 	IP                      string               `json:"ipAddress,omitempty"`
@@ -194,10 +196,10 @@ type jsonStatistics struct {
 	HostnameResolveRetries  uint                 `json:"hostnameResolveRetries,omitempty"`
 	HostnameResolveFailures uint                 `json:"hostnameResolveFailures,omitempty"`
 	HostnameChanges         []jsonHostnameChange `json:"hostnameChanges,omitempty"`
-	LatencyMin              float64              `json:"latencyMin,omitempty"`
-	LatencyAvg              float64              `json:"latencyAvg,omitempty"`
-	LatencyMax              float64              `json:"latencyMax,omitempty"`
-	LatencyStdDev           float64              `json:"latencyStdDev,omitempty"`
+	LatencyMin              *float64             `json:"latencyMin,omitempty"`
+	LatencyAvg              *float64             `json:"latencyAvg,omitempty"`
+	LatencyMax              *float64             `json:"latencyMax,omitempty"`
+	LatencyStdDev           *float64             `json:"latencyStdDev,omitempty"`
 	StartTime               string               `json:"startTime"`
 	EndTime                 string               `json:"endTime,omitempty"`
 	Duration                string               `json:"duration"`
@@ -342,10 +344,10 @@ func (p *JSONPrinter) PrintStatistics(s *stats.Statistics) {
 	}
 
 	if s.TotalSuccessfulProbes > 0 {
-		data.LatencyMin = rttOf(s.RTTResults.Min)
-		data.LatencyAvg = rttOf(s.RTTResults.Average)
-		data.LatencyMax = rttOf(s.RTTResults.Max)
-		data.LatencyStdDev = rttOf(s.RTTResults.StdDev)
+		data.LatencyMin = new(rttOf(s.RTTResults.Min))
+		data.LatencyAvg = new(rttOf(s.RTTResults.Average))
+		data.LatencyMax = new(rttOf(s.RTTResults.Max))
+		data.LatencyStdDev = new(rttOf(s.RTTResults.StdDev))
 	}
 
 	if !s.EndTime.IsZero() {
