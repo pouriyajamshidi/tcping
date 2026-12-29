@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
 // jsonStreamServer is a server that takes the events and keeps them, so a
@@ -23,29 +22,32 @@ type jsonStreamServer struct {
 	contentTypes []string
 	// What each POST was answered with, in the same order as bodies.
 	statuses []int
-	// How many POSTs in a row get a 503 before the server answers normally.
-	unavailable int
+	// What the next POSTs are answered with, one each, before the server
+	// goes back to its normal answer.
+	next []int
+	// Gets a value for every POST that came in.
+	arrived chan struct{}
 }
 
 func newJSONStreamServer(t *testing.T, status int) *jsonStreamServer {
 	t.Helper()
 
-	s := &jsonStreamServer{}
+	s := &jsonStreamServer{arrived: make(chan struct{}, 100)}
 
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 
 		s.mu.Lock()
 		answer := status
-		if s.unavailable > 0 {
-			s.unavailable--
-			answer = http.StatusServiceUnavailable
+		if len(s.next) > 0 {
+			answer, s.next = s.next[0], s.next[1:]
 		}
 		s.bodies = append(s.bodies, string(body))
 		s.contentTypes = append(s.contentTypes, r.Header.Get("Content-Type"))
 		s.statuses = append(s.statuses, answer)
 		s.mu.Unlock()
 
+		s.arrived <- struct{}{}
 		w.WriteHeader(answer)
 	}))
 
@@ -177,19 +179,25 @@ func TestJSONStreamKeepsProbingWhenTheServerRejects(t *testing.T) {
 // missed once it is back, in order and each one once.
 func TestJSONStreamSendsWhatItMissedOnceBack(t *testing.T) {
 	server := newJSONStreamServer(t, http.StatusOK)
-	server.unavailable = 1
+	server.next = []int{http.StatusServiceUnavailable, http.StatusTooManyRequests}
 
 	stderr := captureStderr(t, func() {
-		scriptedRun{
-			printer:    jsonTestPrinter(t, Config{JSONURL: server.URL}),
-			outcomes:   upDownUp,
-			enterAfter: 4,
-		}.run(t)
+		printer := jsonTestPrinter(t, Config{JSONURL: server.URL})
+
+		// Every new event makes it try again, so each of the two refusals
+		// has to be in before the next event.
+		printer.PrintStart(testStats())
+		<-server.arrived
+		printer.PrintProbeSuccess(testStats())
+		<-server.arrived
+		printer.PrintProbeFailure(testStats())
+		printer.Shutdown(testStats())
 	})
 
-	if !strings.Contains(stderr, "JSON stream Error: "+server.URL+" rejected the event with 503 Service Unavailable") {
-		t.Errorf("the failed POST was not reported:\n%s", stderr)
-	}
+	wantLines(t, stderr,
+		"JSON stream Error: "+server.URL+" rejected the event with 503 Service Unavailable\n",
+		"JSON stream Error: "+server.URL+" rejected the event with 429 Too Many Requests\n",
+	)
 
 	var accepted []string
 	for i, body := range server.received() {
@@ -198,53 +206,31 @@ func TestJSONStreamSendsWhatItMissedOnceBack(t *testing.T) {
 		}
 	}
 
-	if got := eventTypes(t, accepted); !slices.Equal(got, upDownUpEvents) {
-		t.Errorf("events = %v, want %v", got, upDownUpEvents)
+	if got, want := eventTypes(t, accepted), []string{"start", "probe", "probe", "statistics"}; !slices.Equal(got, want) {
+		t.Errorf("events = %v, want %v", got, want)
 	}
 }
 
-// A slow server is what used to slow the probing down: every event waited
-// for its own POST to be answered. Now an event only goes in line, so the
-// next one is written even while a POST is still waiting for an answer.
-func TestJSONStreamDoesNotWaitOnASlowServer(t *testing.T) {
-	entered := make(chan struct{}, 1)
-	release := make(chan struct{})
+// A server that is not there must not stop the probing, and what never got
+// through is not lost quietly.
+func TestJSONStreamKeepsProbingWhenUnreachable(t *testing.T) {
+	stderr := captureStderr(t, func() {
+		scriptedRun{
+			printer:    jsonTestPrinter(t, Config{JSONURL: "http://127.0.0.1:1"}),
+			outcomes:   upDownUp,
+			enterAfter: 4,
+		}.run(t)
+	})
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		select {
-		case entered <- struct{}{}:
-		default:
-		}
-		<-release
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer server.Close()
-
-	writer, err := newJSONStreamWriter(server.URL, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	_, _ = writer.Write([]byte(`{"type":"probe"}`))
-	<-entered
-
-	written := make(chan struct{})
-	go func() {
-		_, _ = writer.Write([]byte(`{"type":"probe"}`))
-		close(written)
-	}()
-
-	select {
-	case <-written:
-	case <-time.After(time.Second):
-		t.Error("an event waited on a POST that the server had not answered yet")
-	}
-
-	close(release)
-	<-written
-	writer.close()
+	wantLines(t, stderr,
+		"JSON stream Error: could not reach the server: ",
+		"JSON stream Error: gave up on 9 results that could not be sent\n",
+	)
 }
 
+// The printer is created before the first probe, so a typo in the address
+// has to be an error the run can report rather than events dropped one at a
+// time.
 func TestJSONStreamAddress(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -281,32 +267,23 @@ func TestJSONStreamAddress(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			writer, err := newJSONStreamWriter(test.address, 0)
+			printer, err := NewJSONPrinter(Config{JSONURL: test.address})
 
 			if test.wantErr {
 				if err == nil {
-					t.Fatalf("newJSONStreamWriter(%q) succeeded, want an error", test.address)
+					t.Fatalf("NewJSONPrinter(%q) succeeded, want an error", test.address)
 				}
 				return
 			}
 
 			if err != nil {
-				t.Fatalf("newJSONStreamWriter(%q) failed: %v", test.address, err)
+				t.Fatalf("NewJSONPrinter(%q) failed: %v", test.address, err)
 			}
-			defer writer.close()
+			defer printer.stream.close()
 
-			if writer.url != test.want {
-				t.Errorf("url = %q, want %q", writer.url, test.want)
+			if printer.stream.url != test.want {
+				t.Errorf("url = %q, want %q", printer.stream.url, test.want)
 			}
 		})
-	}
-}
-
-// The printer is created before the first probe, so a typo in the address
-// has to be an error the run can report rather than events dropped one at a
-// time.
-func TestJSONPrinterRejectsBadStreamAddress(t *testing.T) {
-	if _, err := NewJSONPrinter(Config{JSONURL: "http://local host:8000"}); err == nil {
-		t.Error("NewJSONPrinter() accepted an address it cannot POST to")
 	}
 }

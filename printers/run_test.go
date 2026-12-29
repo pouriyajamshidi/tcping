@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/pouriyajamshidi/tcping/v3/config"
@@ -47,6 +48,10 @@ func (p *scriptedPinger) Ping(context.Context, netip.Addr) (probe.Result, error)
 		defer p.after(index)
 	}
 
+	// The round trip time every reply reports. It is also one that turns
+	// into 2.0999999046325684 when an output forgets to round it.
+	time.Sleep(2100 * time.Microsecond)
+
 	if index < len(p.outcomes) && p.outcomes[index] {
 		return probe.Result{}, nil
 	}
@@ -60,6 +65,7 @@ func (p *scriptedPinger) Ping(context.Context, netip.Addr) (probe.Result, error)
 type scriptedRun struct {
 	printer           probe.Printer
 	hostname          string // example.com when not given.
+	targetIsIP        bool
 	outcomes          []bool
 	showFailuresOnly  bool
 	enterAfter        int
@@ -70,7 +76,11 @@ type scriptedRun struct {
 }
 
 // run probes once per entry in outcomes and returns everything that reached
-// the terminal, including the summary printed on the way out.
+// the terminal, including the summary printed on the way out. The probes go
+// out a second apart on a fake clock, so it takes no real time and every
+// duration in the output is exact. Only the run itself uses that clock: a
+// printer's own goroutines and the final summary stay outside of it, since
+// the fake clock stands still while something waits on the network.
 func (r scriptedRun) run(t *testing.T) string {
 	t.Helper()
 
@@ -87,11 +97,12 @@ func (r scriptedRun) run(t *testing.T) string {
 	cfg := config.Config{
 		Hostname:                   hostname,
 		IP:                         netip.MustParseAddr("93.184.216.34"),
+		TargetIsIP:                 r.targetIsIP,
 		Port:                       443,
 		Protocol:                   protocol,
 		Proxy:                      r.proxy,
 		NameResolutionDuration:     12 * time.Millisecond,
-		IntervalBetweenProbes:      20 * time.Millisecond,
+		IntervalBetweenProbes:      time.Second,
 		ProbesBeforeQuit:           uint(len(r.outcomes)),
 		ShowFailuresOnly:           r.showFailuresOnly,
 		Resolver:                   r.resolver,
@@ -106,50 +117,42 @@ func (r scriptedRun) run(t *testing.T) string {
 		cfg.NameResolutionDuration = 0
 	}
 
-	requests := make(chan struct{}, 1)
-
-	pinger := &scriptedPinger{outcomes: r.outcomes}
-	if r.enterAfter > 0 {
-		pinger.after = func(index int) {
-			if index+1 == r.enterAfter {
-				requests <- struct{}{}
-			}
-		}
-	}
-
-	s := stats.NewStatistics(cfg)
-	runner := probe.NewRunner(pinger, r.printer, cfg, s, requests)
-
 	return captureStdout(t, func() {
-		runner.Run(context.Background())
+		var s *stats.Statistics
+
+		synctest.Test(t, func(*testing.T) {
+			requests := make(chan struct{}, 1)
+
+			pinger := &scriptedPinger{outcomes: r.outcomes}
+			if r.enterAfter > 0 {
+				pinger.after = func(index int) {
+					if index+1 == r.enterAfter {
+						requests <- struct{}{}
+					}
+				}
+			}
+
+			s = stats.NewStatistics(cfg)
+			probe.NewRunner(pinger, r.printer, cfg, s, requests).Run(context.Background())
+		})
 
 		r.printer.Shutdown(s)
 	})
 }
 
-var (
-	timestampPattern = regexp.MustCompile(`\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}`)
-	rttPattern       = regexp.MustCompile(`[\d.]+ min / [\d.]+ avg / [\d.]+ max / [\d.]+ stddev ms`)
-	// Every shape stats.FormatDuration can produce, plus the millisecond form
-	// the probe lines use.
-	durationPattern = regexp.MustCompile(`\d+ (hours?|minutes?)( \d+ (minutes?|seconds?))*|[\d.]+ (seconds?|ms)`)
-)
+var timestampPattern = regexp.MustCompile(`\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}`)
 
-// mask replaces everything that depends on the clock, so the rest of a
-// transcript can be compared as plain text.
-func mask(out string) string {
-	out = timestampPattern.ReplaceAllString(out, "<time>")
-	out = rttPattern.ReplaceAllString(out, "<rtt>")
-	out = durationPattern.ReplaceAllString(out, "<duration>")
-
-	return out
+// maskTimes replaces the dates, which come out differently in every time
+// zone, so the rest of a transcript can be compared as plain text.
+func maskTimes(out string) string {
+	return timestampPattern.ReplaceAllString(out, "<time>")
 }
 
 // probeLines is the part of a transcript before the first summary.
 func probeLines(out string) string {
 	lines, _, _ := strings.Cut(out, "\n---")
 
-	return mask(lines)
+	return lines
 }
 
 // upDownUp is a run that is up, goes down for two probes, then comes back.
@@ -162,17 +165,64 @@ var upDownUp = []bool{true, true, false, false, true, true}
 func TestRunTranscript_UpDownUp(t *testing.T) {
 	out := scriptedRun{printer: NewColorPrinter(Config{NoColor: true}), outcomes: upDownUp}.run(t)
 
-	want := strings.Join([]string{
-		"Probing example.com on port 443 over TCP (resolved in <duration>)",
-		"Reply from example.com (93.184.216.34) on port 443 TCP_conn=1 time=<duration>",
-		"Reply from example.com (93.184.216.34) on port 443 TCP_conn=2 time=<duration>",
-		"No reply from example.com (93.184.216.34) on port 443 TCP_conn=1 (after <duration> of uptime)",
-		"No reply from example.com (93.184.216.34) on port 443 TCP_conn=2",
-		"Reply from example.com (93.184.216.34) on port 443 TCP_conn=1 time=<duration> (after <duration> of downtime)",
-		"Reply from example.com (93.184.216.34) on port 443 TCP_conn=2 time=<duration>",
-	}, "\n") + "\n"
+	want := `Probing example.com on port 443 over TCP (resolved in 12.000 ms)
+Reply from example.com (93.184.216.34) on port 443 TCP_conn=1 time=2.100 ms
+Reply from example.com (93.184.216.34) on port 443 TCP_conn=2 time=2.100 ms
+No reply from example.com (93.184.216.34) on port 443 TCP_conn=1 (after 2 seconds of uptime)
+No reply from example.com (93.184.216.34) on port 443 TCP_conn=2
+Reply from example.com (93.184.216.34) on port 443 TCP_conn=1 time=2.100 ms (after 2 seconds of downtime)
+Reply from example.com (93.184.216.34) on port 443 TCP_conn=2 time=2.100 ms
 
-	if got := probeLines(out); got != want {
+--- example.com (93.184.216.34) TCPing statistics ---
+6 TCP probes sent to port 443, 33.33% failed
+
+succeeded:       4
+failed:          2 in 1 outage
+last success:    <time>
+last failure:    <time>
+uptime:          3 seconds
+downtime:        2 seconds
+longest uptime:  2 seconds from <time> to <time>
+longest outage:  2 seconds from <time> to <time>
+hostname:        retried 0 times
+rtt:             2.100 min / 2.100 avg / 2.100 max / 0.000 stddev ms
+started:         <time>
+ended:           <time>
+duration:        00:00:05
+
+`
+
+	if got := maskTimes(out); got != want {
+		t.Errorf("transcript =\n%s\nwant =\n%s", got, want)
+	}
+}
+
+// An IP target has no hostname to put in front of the address and no lookups
+// to report, and a run that never got an answer has no latency or uptime.
+func TestRunTranscript_IPTargetThatNeverAnswered(t *testing.T) {
+	out := scriptedRun{printer: NewColorPrinter(Config{NoColor: true}), hostname: "93.184.216.34", targetIsIP: true, outcomes: []bool{false, false}}.run(t)
+
+	want := `Probing 93.184.216.34 on port 443 over TCP
+No reply from 93.184.216.34 on port 443 TCP_conn=1
+No reply from 93.184.216.34 on port 443 TCP_conn=2
+
+--- 93.184.216.34 TCPing statistics ---
+2 TCP probes sent to port 443, 100.00% failed
+
+succeeded:       0
+failed:          2 in 1 outage
+last success:    never
+last failure:    <time>
+uptime:          0 seconds
+downtime:        1 second
+longest outage:  1 second from <time> to <time>
+started:         <time>
+ended:           <time>
+duration:        00:00:01
+
+`
+
+	if got := maskTimes(out); got != want {
 		t.Errorf("transcript =\n%s\nwant =\n%s", got, want)
 	}
 }
@@ -197,16 +247,15 @@ func TestRunTranscript_OutageCount(t *testing.T) {
 func TestRunTranscript_SummaryOfARunThatNeverFailed(t *testing.T) {
 	out := scriptedRun{printer: NewColorPrinter(Config{NoColor: true}), outcomes: []bool{true, true, true, true}}.run(t)
 
-	if strings.Contains(out, "\nuptime:          0 seconds") {
-		t.Errorf("summary reports no uptime after four successful probes:\n%s", out)
-	}
-
 	wantLines(t, out,
 		"4 TCP probes sent to port 443, 0.00% failed\n",
 		"\nfailed:          0\n",
+		"\nlast failure:    never\n",
+		"\nuptime:          3 seconds\n",
 		"\ndowntime:        0 seconds\n",
-		"\nlongest uptime:  ",
+		"\nlongest uptime:  3 seconds from ",
 	)
+	wantNoLines(t, out, "longest outage:")
 }
 
 // Pressing "Enter" mid-run has to report the run as it stands, not as if it
@@ -220,39 +269,30 @@ func TestRunTranscript_MidRunSummary(t *testing.T) {
 		enterAfter: 3,
 	}.run(t)
 
-	// Everything up to the first "started:" is the mid-run summary
+	// Everything up to the first "duration:" is the mid-run summary
 	// and the probe lines before it. The final summary follows.
-	midRun, final, found := strings.Cut(out, "\nstarted:")
+	midRun, final, found := strings.Cut(out, "\nduration:")
 	if !found {
 		t.Fatalf("no summary in the output:\n%s", out)
 	}
 
-	if strings.Contains(midRun, "\nuptime:          0 seconds") {
-		t.Errorf("mid-run summary reports no uptime after three successful probes:\n%s", midRun)
-	}
-
-	if !strings.Contains(midRun, "\nlongest uptime:  ") {
-		t.Errorf("mid-run summary leaves out the uptime it is in the middle of:\n%s", midRun)
-	}
+	wantLines(t, midRun, "\nuptime:          2 seconds\n", "\nlongest uptime:  2 seconds from ")
+	wantLines(t, final, "\nuptime:          5 seconds\n", "\nended:           ")
 
 	// The run has not ended, so it has no end time to report.
 	if strings.Contains(midRun, "\nended:") {
 		t.Errorf("mid-run summary claims the run has ended:\n%s", midRun)
 	}
 
-	if !strings.Contains(final, "\nended:           ") {
-		t.Errorf("final summary leaves out the end time:\n%s", final)
+	// The duration used to come out of a zero end time, which always printed
+	// 00:12:43.
+	var durations []string
+	for _, match := range regexp.MustCompile(`\nduration: +(\S+)`).FindAllStringSubmatch(out, -1) {
+		durations = append(durations, match[1])
 	}
 
-	// A run of six 20 ms probes takes well under ten seconds. The duration
-	// used to come out of a zero end time, which always printed 00:12:43.
-	duration := regexp.MustCompile(`\nduration: +(\S+)`)
-	fewSeconds := regexp.MustCompile(`^00:00:0\d$`)
-
-	for _, match := range duration.FindAllStringSubmatch(out, -1) {
-		if !fewSeconds.MatchString(match[1]) {
-			t.Errorf("duration = %q, want a few seconds at most", match[1])
-		}
+	if want := []string{"00:00:02", "00:00:05"}; !slices.Equal(durations, want) {
+		t.Errorf("durations = %v, want %v:\n%s", durations, want, out)
 	}
 }
 
@@ -267,8 +307,8 @@ func TestRunTranscript_ShowFailuresOnly(t *testing.T) {
 	}.run(t)
 
 	want := strings.Join([]string{
-		"Probing example.com on port 443 over TCP (resolved in <duration>)",
-		"No reply from example.com (93.184.216.34) on port 443 TCP_conn=1 (after <duration> of uptime)",
+		"Probing example.com on port 443 over TCP (resolved in 12.000 ms)",
+		"No reply from example.com (93.184.216.34) on port 443 TCP_conn=1 (after 1 second of uptime)",
 	}, "\n") + "\n"
 
 	if got := probeLines(out); got != want {
@@ -293,7 +333,7 @@ func TestRunTranscript_ThroughAProxy(t *testing.T) {
 
 	want := strings.Join([]string{
 		"Probing example.com on port 443 over HTTPS via proxy http://proxy.example.com:3128",
-		"Reply from example.com on port 443 HTTPS_conn=1 time=<duration>",
+		"Reply from example.com on port 443 HTTPS_conn=1 time=2.100 ms",
 	}, "\n") + "\n"
 
 	if got := probeLines(out); got != want {
@@ -317,42 +357,55 @@ func TestRunTranscript_JSONEvents(t *testing.T) {
 		}.run(t)
 	})
 
-	eventType := regexp.MustCompile(`"type":"([a-zA-Z]+)"`)
+	// "Enter" is pressed after the fourth probe. The probe that ended each
+	// period is the one that reports its length, and every failed probe says
+	// why. A refusal is left off the terminal line, but a program reading the
+	// JSON gets it too.
+	want := `{"type":"start","data":{"hostname":"example.com","port":443,"protocol":"TCP","nameResolutionDurationMs":"12.000"}}
+{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"success":true,"latency":2.1,"connections":1}}
+{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"success":true,"latency":2.1,"connections":2}}
+{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"success":false,"connections":1,"endedUptime":"2 seconds","reason":"connection refused"}}
+{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"success":false,"connections":2,"reason":"connection refused"}}
+{"type":"statistics","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"protocol":"TCP",` +
+		`"totalProbes":4,"successfulProbes":2,"unsuccessfulProbes":2,"outages":1,"packetLossPercent":50,"lastSuccessfulProbe":"<time>","lastUnsuccessfulProbe":"<time>",` +
+		`"totalUptime":"2 seconds","totalDowntime":"1 second","longestUptime":"2 seconds","longestDowntime":"1 second","latencyMin":2.1,"latencyAvg":2.1,"latencyMax":2.1,` +
+		`"startTime":"<time>","duration":"00:00:03"}}
+{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"success":true,"latency":2.1,"connections":1,"endedDowntime":"2 seconds"}}
+{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"success":true,"latency":2.1,"connections":2}}
+{"type":"statistics","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"protocol":"TCP",` +
+		`"totalProbes":6,"successfulProbes":4,"unsuccessfulProbes":2,"outages":1,"packetLossPercent":33.333336,"lastSuccessfulProbe":"<time>","lastUnsuccessfulProbe":"<time>",` +
+		`"totalUptime":"3 seconds","totalDowntime":"2 seconds","longestUptime":"2 seconds","longestDowntime":"2 seconds","latencyMin":2.1,"latencyAvg":2.1,"latencyMax":2.1,` +
+		`"startTime":"<time>","endTime":"<time>","duration":"00:00:05"}}
+`
 
-	var got []string
-	for _, match := range eventType.FindAllStringSubmatch(out, -1) {
-		got = append(got, match[1])
+	if got := maskTimes(out); got != want {
+		t.Errorf("events =\n%s\nwant =\n%s", got, want)
 	}
+}
 
-	want := []string{
-		"start",
-		"probe", "probe", // up
-		"probe", "probe", // down
-		"statistics",     // "Enter" pressed after the fourth probe
-		"probe", "probe", // up again
-		"statistics", // on the way out
-	}
+// The IP is already in its own field, so repeating it as the hostname would
+// only be noise. A run that never got an answer has no latency or uptime to
+// report, and leaves them out rather than sending zeros.
+func TestRunTranscript_JSONIPTargetThatNeverAnswered(t *testing.T) {
+	out := captureStdout(t, func() {
+		scriptedRun{
+			printer:    jsonTestPrinter(t, Config{}),
+			hostname:   "93.184.216.34",
+			targetIsIP: true,
+			outcomes:   []bool{false},
+		}.run(t)
+	})
 
-	if strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Errorf("events = %v, want %v", got, want)
-	}
+	want := `{"type":"start","data":{"hostname":"93.184.216.34","port":443,"protocol":"TCP"}}
+{"type":"probe","data":{"ipAddress":"93.184.216.34","port":443,"success":false,"connections":1,"reason":"connection refused"}}
+{"type":"statistics","data":{"ipAddress":"93.184.216.34","port":443,"protocol":"TCP",` +
+		`"totalProbes":1,"successfulProbes":0,"unsuccessfulProbes":1,"outages":1,"packetLossPercent":100,"lastUnsuccessfulProbe":"<time>",` +
+		`"totalUptime":"0 seconds","totalDowntime":"2.100 ms","longestDowntime":"2.100 ms",` +
+		`"startTime":"<time>","endTime":"<time>","duration":"00:00:00"}}
+`
 
-	// The probe that ended each period is the one that reports its length.
-	wantLines(t, out,
-		`"success":false,"connections":1,"endedUptime":`,
-		`"connections":1,"endedDowntime":`,
-	)
-
-	// Every failed probe says why, and no successful one does. A timeout
-	// and a refusal are left off the terminal line, but a program reading
-	// the JSON gets them too.
-	if got := strings.Count(out, `"reason":"connection refused"`); got != 2 {
-		t.Errorf("found %d probes with a reason, want the 2 failed ones:\n%s", got, out)
-	}
-
-	// The mid-run summary has the same gap to fall into as the terminal one.
-	if strings.Contains(out, `"totalUptime":"0 seconds"`) {
-		t.Errorf("a summary reports no uptime on a run that was up:\n%s", out)
+	if got := maskTimes(out); got != want {
+		t.Errorf("events =\n%s\nwant =\n%s", got, want)
 	}
 }
 
@@ -402,71 +455,54 @@ func TestRunTranscript_CSVRows(t *testing.T) {
 		t.Fatalf("NewCSVPrinter() failed: %v", err)
 	}
 
-	scriptedRun{printer: printer, outcomes: upDownUp}.run(t)
+	out := scriptedRun{printer: printer, outcomes: upDownUp}.run(t)
 
-	rows := readCSV(t, path)
+	statsPath := strings.TrimSuffix(path, ".csv") + "_stats.csv"
 
-	// The header, then one row per probe, reachable or not.
-	want := []string{"Reachable", "true", "true", "false", "false", "true", "true"}
-	if len(rows) != len(want) {
-		t.Fatalf("wrote %d rows, want %d: %v", len(rows), len(want), rows)
+	wantOut := "Probing example.com (93.184.216.34) on port 443 over TCP (resolved in 12.000 ms) - saving the results to: " + path +
+		"\n\nStatistics have been saved to: " + statsPath + "\n"
+	if out != wantOut {
+		t.Errorf("transcript =\n%s\nwant =\n%s", out, wantOut)
 	}
 
-	for i, row := range rows {
-		if row[0] != want[i] {
-			t.Errorf("row %d starts with %q, want %q", i, row[0], want[i])
-		}
+	// The ended uptime sits on the first failure and the ended downtime on
+	// the recovery. Only the failed probes say why they failed.
+	wantRows := [][]string{
+		{"Reachable", "Hostname", "IP", "Port", "Connection", "Latency(ms)", "Failure Reason", "Ended Uptime", "Ended Downtime"},
+		{"true", "example.com", "93.184.216.34", "443", "1", "2.100", "", "", ""},
+		{"true", "example.com", "93.184.216.34", "443", "2", "2.100", "", "", ""},
+		{"false", "example.com", "93.184.216.34", "443", "1", "", "connection refused", "2 seconds", ""},
+		{"false", "example.com", "93.184.216.34", "443", "2", "", "connection refused", "", ""},
+		{"true", "example.com", "93.184.216.34", "443", "1", "2.100", "", "", "2 seconds"},
+		{"true", "example.com", "93.184.216.34", "443", "2", "2.100", "", "", ""},
 	}
-
-	// The ended uptime sits on the first failure, the ended downtime on the
-	// recovery, and both columns are empty everywhere else.
-	endedUptime := columnOf(t, rows, "Ended Uptime")
-	endedDowntime := columnOf(t, rows, "Ended Downtime")
-
-	if endedUptime[3] == "" {
-		t.Errorf("the failure that ended the uptime has no Ended Uptime: %v", rows[3])
-	}
-
-	if endedDowntime[5] == "" {
-		t.Errorf("the probe that ended the outage has no Ended Downtime: %v", rows[5])
-	}
-
-	for _, row := range []int{1, 2, 4, 6} {
-		if endedUptime[row] != "" || endedDowntime[row] != "" {
-			t.Errorf("row %d ended no period but reports one: %v", row, rows[row])
-		}
-	}
-
-	// Only the failed probes say why they failed.
-	wantReasons := []string{"Failure Reason", "", "", "connection refused", "connection refused", "", ""}
-	if got := columnOf(t, rows, "Failure Reason"); !slices.Equal(got, wantReasons) {
-		t.Errorf("Failure Reason column = %q, want %q", got, wantReasons)
+	if rows := readCSV(t, path); !slices.EqualFunc(rows, wantRows, slices.Equal) {
+		t.Errorf("rows = %q\nwant = %q", rows, wantRows)
 	}
 
 	statistics := map[string]string{}
-	for _, row := range readCSV(t, strings.TrimSuffix(path, ".csv")+"_stats.csv") {
-		if len(row) == 2 {
-			statistics[row[0]] = row[1]
+	for _, row := range readCSV(t, statsPath) {
+		statistics[row[0]] = row[1]
+	}
+
+	for name, want := range map[string]string{"Total Uptime": "3 seconds", "Total Downtime": "2 seconds", "Outages": "1"} {
+		if statistics[name] != want {
+			t.Errorf("statistic %q = %q, want %q", name, statistics[name], want)
 		}
-	}
-
-	if statistics["Total Uptime"] == "0 seconds" {
-		t.Errorf("stats file reports no uptime on a run that was up: %v", statistics)
-	}
-
-	if statistics["Total Downtime"] == "0 seconds" {
-		t.Errorf("stats file reports no downtime on a run that went down: %v", statistics)
-	}
-
-	if statistics["Outages"] != "1" {
-		t.Errorf("stats file reports %q outages on a run with one: %v", statistics["Outages"], statistics)
 	}
 }
 
 // With --resolve-every-probe, the time each lookup took goes into the probe's
 // row, the same way the terminal printers put it on the probe line, instead
-// of a "Resolved in" line on the terminal for every probe.
+// of a "Resolved in" line on the terminal for every probe. The lookup that -r
+// makes belongs to no probe, so that one is reported on the terminal.
 func TestRunTranscript_CSVResolvedInColumn(t *testing.T) {
+	// A literal IP is looked up without asking a DNS server.
+	resolver, err := dns.NewResolver("", time.Second, false, false, nic.NetworkInterface{})
+	if err != nil {
+		t.Fatalf("dns.NewResolver() failed: %v", err)
+	}
+
 	path := filepath.Join(t.TempDir(), "run.csv")
 
 	printer, err := NewCSVPrinter(Config{OutputCSVPath: path, CSVNoTimestamp: true, ResolveEveryProbe: true})
@@ -474,22 +510,23 @@ func TestRunTranscript_CSVResolvedInColumn(t *testing.T) {
 		t.Fatalf("NewCSVPrinter() failed: %v", err)
 	}
 
-	// A literal IP is looked up without asking a DNS server.
-	resolver, err := dns.NewResolver("", time.Second, false, false, nic.NetworkInterface{})
-	if err != nil {
-		t.Fatalf("dns.NewResolver() failed: %v", err)
-	}
-
 	out := scriptedRun{printer: printer, hostname: "127.0.0.1", outcomes: upDownUp, resolver: resolver}.run(t)
 
 	wantNoLines(t, out, "Resolved in")
 
-	rows := readCSV(t, path)
-	for i, value := range columnOf(t, rows, "Resolved In(ms)")[1:] {
-		if _, err := strconv.ParseFloat(value, 64); err != nil {
-			t.Errorf("row %d has %q as its lookup time: %v", i+1, value, rows[i+1])
-		}
+	want := []string{"Resolved In(ms)", "0.000", "0.000", "0.000", "0.000", "0.000", "0.000"}
+	if got := columnOf(t, readCSV(t, path), "Resolved In(ms)"); !slices.Equal(got, want) {
+		t.Errorf("Resolved In(ms) column = %q, want %q", got, want)
 	}
+
+	printer, err = NewCSVPrinter(Config{OutputCSVPath: path, CSVNoTimestamp: true})
+	if err != nil {
+		t.Fatalf("NewCSVPrinter() failed: %v", err)
+	}
+
+	out = scriptedRun{printer: printer, hostname: "127.0.0.1", outcomes: upDownUp, resolver: resolver, retryResolveAfter: 2}.run(t)
+
+	wantLines(t, out, "Retrying to resolve 127.0.0.1\nResolved in 0.000 ms\n")
 }
 
 // The terminal shows the time each lookup took on the probe line with
@@ -504,10 +541,10 @@ func TestRunTranscript_ResolvedIn(t *testing.T) {
 	everyProbe := scriptedRun{printer: NewColorPrinter(Config{NoColor: true}), hostname: "127.0.0.1", outcomes: []bool{true, false, true}, resolver: resolver}.run(t)
 
 	want := strings.Join([]string{
-		"Probing 127.0.0.1 on port 443 over TCP (resolved in <duration>)",
-		"Reply from 127.0.0.1 (127.0.0.1) on port 443 TCP_conn=1 time=<duration> (resolved in <duration>)",
-		"No reply from 127.0.0.1 (127.0.0.1) on port 443 TCP_conn=1 (resolved in <duration>) (after <duration> of uptime)",
-		"Reply from 127.0.0.1 (127.0.0.1) on port 443 TCP_conn=1 time=<duration> (resolved in <duration>) (after <duration> of downtime)",
+		"Probing 127.0.0.1 on port 443 over TCP (resolved in 12.000 ms)",
+		"Reply from 127.0.0.1 (127.0.0.1) on port 443 TCP_conn=1 time=2.100 ms (resolved in 0.000 ms)",
+		"No reply from 127.0.0.1 (127.0.0.1) on port 443 TCP_conn=1 (resolved in 0.000 ms) (after 1 second of uptime)",
+		"Reply from 127.0.0.1 (127.0.0.1) on port 443 TCP_conn=1 time=2.100 ms (resolved in 0.000 ms) (after 1 second of downtime)",
 	}, "\n") + "\n"
 
 	if got := probeLines(everyProbe); got != want {
@@ -517,11 +554,11 @@ func TestRunTranscript_ResolvedIn(t *testing.T) {
 	retry := scriptedRun{printer: NewColorPrinter(Config{NoColor: true}), hostname: "127.0.0.1", outcomes: []bool{false, true}, resolver: resolver, retryResolveAfter: 1}.run(t)
 
 	want = strings.Join([]string{
-		"Probing 127.0.0.1 on port 443 over TCP (resolved in <duration>)",
+		"Probing 127.0.0.1 on port 443 over TCP (resolved in 12.000 ms)",
 		"No reply from 127.0.0.1 (93.184.216.34) on port 443 TCP_conn=1",
 		"Retrying to resolve 127.0.0.1",
-		"Resolved in <duration>",
-		"Reply from 127.0.0.1 (127.0.0.1) on port 443 TCP_conn=1 time=<duration> (after <duration> of downtime)",
+		"Resolved in 0.000 ms",
+		"Reply from 127.0.0.1 (127.0.0.1) on port 443 TCP_conn=1 time=2.100 ms (after 1 second of downtime)",
 	}, "\n") + "\n"
 
 	if got := probeLines(retry); got != want {
@@ -547,8 +584,8 @@ func TestRunTranscript_LookupTimeReachesEveryOutput(t *testing.T) {
 	}{
 		{
 			name:       "JSON",
-			everyProbe: `"success":(true|false),[^\n]*"nameResolutionDurationMs":"`,
-			retry:      `"type":"nameResolution"`,
+			everyProbe: `"success":(true|false),[^\n]*"nameResolutionDurationMs":"0.000"`,
+			retry:      `{"type":"retry","data":{"hostname":"127.0.0.1"}}\n{"type":"nameResolution","data":{"durationMs":"0.000"}}\n`,
 			run: func(t *testing.T, r scriptedRun) string {
 				return captureStdout(t, func() {
 					r.printer = jsonTestPrinter(t, Config{})
@@ -611,8 +648,8 @@ func TestRunTranscript_LookupTimeReachesEveryOutput(t *testing.T) {
 	}
 }
 
-// failingResolver is a resolver whose lookups always time out, since the
-// DNS server it asks reads every question and never answers.
+// failingResolver is a resolver whose lookups always fail, since the DNS
+// server it asks answers every question with "no such host".
 func failingResolver(t *testing.T) *dns.Resolver {
 	t.Helper()
 
@@ -625,22 +662,35 @@ func failingResolver(t *testing.T) *dns.Resolver {
 	go func() {
 		buf := make([]byte, 512)
 		for {
-			if _, _, err := server.ReadFrom(buf); err != nil {
+			n, client, err := server.ReadFrom(buf)
+			if err != nil {
 				return
 			}
+
+			// The answer is the question with two bits of its header
+			// changed: this is an answer, and there is no such host.
+			buf[2] |= 0x80
+			buf[3] = 3
+			_, _ = server.WriteTo(buf[:n], client)
 		}
 	}()
 
-	resolver, err := dns.NewResolver(server.LocalAddr().String(), 100*time.Millisecond, false, false, nic.NetworkInterface{})
+	resolver, err := dns.NewResolver(server.LocalAddr().String(), 5*time.Second, false, false, nic.NetworkInterface{})
 	if err != nil {
 		t.Fatalf("dns.NewResolver() failed: %v", err)
+	}
+
+	// The net package sets itself up on the first lookup, and that must not
+	// happen on the fake clock of a run, which later lookups cannot share.
+	if _, err := resolver.ResolveHostname(t.Context(), "example.com"); err == nil {
+		t.Fatal("the lookup of example.com worked, want it to fail")
 	}
 
 	return resolver
 }
 
 // A failed name lookup has nothing to do with where the results go, so it
-// must not show up as "InfluxDB Error: lookup example.com: i/o timeout". The
+// must not show up as "InfluxDB Error: lookup example.com: no such host". The
 // prefix is only for errors from InfluxDB, the OTLP endpoint, the CSV files
 // or the database themselves.
 func TestRunTranscript_LookupErrorIsNotBlamedOnTheOutput(t *testing.T) {
@@ -756,21 +806,24 @@ func TestRunTranscript_NoRetryResolveAfterTheLastProbe(t *testing.T) {
 // With --full-page, the time on the probe line has to cover the whole
 // download, and -v has to say how long the download took and how big it was.
 // Without it, the time stops at the server's answer. This runs the real HTTP
-// probe against a server whose body takes 300ms to finish.
+// probe against a server that sends half of the page and then holds back the
+// rest.
 func TestRunTranscript_FullPage(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(strings.Repeat("a", 1000)))
-		w.(http.Flusher).Flush()
+	run := func(t *testing.T, fullPage bool, holdBack func(r *http.Request)) string {
+		t.Helper()
 
-		time.Sleep(300 * time.Millisecond)
-		_, _ = w.Write([]byte(strings.Repeat("b", 1000)))
-	}))
-	t.Cleanup(srv.Close)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(strings.Repeat("a", 1000)))
+			w.(http.Flusher).Flush()
 
-	u, _ := url.Parse(srv.URL)
-	addrPort := netip.MustParseAddrPort(u.Host)
+			holdBack(r)
+			_, _ = w.Write([]byte(strings.Repeat("b", 1000)))
+		}))
+		t.Cleanup(srv.Close)
 
-	run := func(fullPage bool) string {
+		u, _ := url.Parse(srv.URL)
+		addrPort := netip.MustParseAddrPort(u.Host)
+
 		cfg := config.Config{
 			URL:                   srv.URL,
 			Hostname:              addrPort.Addr().String(),
@@ -810,7 +863,7 @@ func TestRunTranscript_FullPage(t *testing.T) {
 	}
 
 	t.Run("full page", func(t *testing.T) {
-		out := run(true)
+		out := run(t, true, func(*http.Request) { time.Sleep(100 * time.Millisecond) })
 
 		wantLines(t, out,
 			"HTTP_conn=1 status=200 time=",
@@ -818,24 +871,22 @@ func TestRunTranscript_FullPage(t *testing.T) {
 			" ms size=2000 bytes\n",
 		)
 
-		if ms := msOf(t, out, "time"); ms < 300 {
-			t.Errorf("time=%v ms, want it to cover the 300ms the body took:\n%s", ms, out)
+		if ms := msOf(t, out, "time"); ms < 100 {
+			t.Errorf("time=%v ms, want it to cover the 100ms the body took:\n%s", ms, out)
 		}
-		// The server starts its 300ms wait a moment before the client sees the
-		// first byte, so the download can come out slightly under 300ms.
-		if ms := msOf(t, out, "download"); ms < 250 {
-			t.Errorf("download=%v ms, want it to cover the 300ms the body took:\n%s", ms, out)
+		// The server starts its 100ms wait a moment before the client sees the
+		// first byte, so the download can come out slightly under 100ms.
+		if ms := msOf(t, out, "download"); ms < 50 {
+			t.Errorf("download=%v ms, want it to cover the 100ms the body took:\n%s", ms, out)
 		}
 	})
 
 	t.Run("first byte only", func(t *testing.T) {
-		out := run(false)
+		// The rest never comes, so a probe that waited for it would fail.
+		out := run(t, false, func(r *http.Request) { <-r.Context().Done() })
 
+		wantLines(t, out, "HTTP_conn=1 status=200 time=", "    HTTP/1.1 200 OK\n")
 		wantNoLines(t, out, "download=", "size=")
-
-		if ms := msOf(t, out, "time"); ms >= 300 {
-			t.Errorf("time=%v ms, want it to stop at the server's answer:\n%s", ms, out)
-		}
 	})
 }
 
@@ -849,7 +900,11 @@ func TestRunTranscript_FailureReason(t *testing.T) {
 
 		cfg.Hostname = cfg.IP.String()
 		cfg.TargetIsIP = true
-		cfg.Timeout = time.Second
+		cfg.Timeout = 5 * time.Second
+		// Only the page that never finishes downloading should run into it.
+		if cfg.FullPage {
+			cfg.Timeout = 500 * time.Millisecond
+		}
 		cfg.IntervalBetweenProbes = 20 * time.Millisecond
 		cfg.ProbesBeforeQuit = 1
 

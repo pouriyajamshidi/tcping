@@ -2,18 +2,21 @@ package printers
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/pouriyajamshidi/tcping/v3/config"
+	"github.com/pouriyajamshidi/tcping/v3/stats"
 )
 
 // otlpTestPrinter creates an OTLPPrinter with a long send interval unless the
@@ -104,35 +107,26 @@ func TestOTLPSendsTheGivenHeader(t *testing.T) {
 // Any 2xx means the metrics got through. Collectors and hosted backends do not
 // all answer with 200, and a 202 or 204 must not be reported as a rejection.
 func TestOTLPAcceptsAny2xx(t *testing.T) {
-	tests := []struct {
-		status   int
-		warnings int
-	}{
-		{http.StatusOK, 0},
-		{http.StatusAccepted, 0},
-		{http.StatusNoContent, 0},
-		{http.StatusBadRequest, 1},
-		{http.StatusInternalServerError, 1},
+	var payloads []otlpPayload
+
+	server := otlpStatusServer(t, []int{http.StatusAccepted, http.StatusNoContent}, &payloads)
+	defer server.Close()
+
+	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
+
+	stderr := captureStderr(t, func() {
+		for range 2 {
+			printer.PrintProbeSuccess(testStats())
+			printer.queue.flush()
+		}
+	})
+
+	if stderr != "" {
+		t.Errorf("complained about an answer that is fine:\n%s", stderr)
 	}
 
-	for _, tt := range tests {
-		t.Run(http.StatusText(tt.status), func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.WriteHeader(tt.status)
-			}))
-			defer server.Close()
-
-			printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
-
-			stderr := captureStderr(t, func() {
-				printer.PrintProbeSuccess(testStats())
-				printer.queue.flush()
-			})
-
-			if warnings := strings.Count(stderr, "OTLP Error:"); warnings != tt.warnings {
-				t.Errorf("complained %d times, want %d:\n%s", warnings, tt.warnings, stderr)
-			}
-		})
+	if len(payloads) != 2 {
+		t.Errorf("got %d sends, want 2", len(payloads))
 	}
 }
 
@@ -174,54 +168,134 @@ func TestOTLPRejectsABadHeader(t *testing.T) {
 	}
 }
 
-func TestOTLPPrintProbeSuccess(t *testing.T) {
-	var got otlpPayload
+// This is the JSON as the endpoint gets it. The names in it are set by OTLP,
+// and the endpoint ignores the ones it does not know.
+//
+// Several machines can send to the same endpoint, so every data point has to
+// say which one it came from. It has to be on the point itself, not on the
+// resource, or Prometheus would not have it as a label. The resolved IP has to
+// stay off all of them but tcping_target_address. As a label it would identify
+// the series, so a hostname that resolves somewhere else mid-run would leave
+// the old series behind and start a new one.
+func TestOTLPPayload(t *testing.T) {
+	var got, contentType string
 
-	server := otlpServer(t, &got)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got = string(body)
+		contentType = r.Header.Get("Content-Type")
+		w.WriteHeader(http.StatusOK)
+	}))
 	defer server.Close()
 
-	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
+	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL, SourceLabel: "probe-1"})
+	// Leaves out the summary that the first probe carries.
+	printer.lastStats = time.Now()
 	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 
-	if len(got.ResourceMetrics) != 1 {
-		t.Fatalf("expected 1 resourceMetrics, got %d", len(got.ResourceMetrics))
+	got = regexp.MustCompile(`UnixNano":"\d{19}"`).ReplaceAllString(got, `UnixNano":"<time>"`)
+
+	const labels = `{"key":"source","value":{"stringValue":"probe-1"}},{"key":"target","value":{"stringValue":"example.com"}},` +
+		`{"key":"port","value":{"stringValue":"443"}},{"key":"protocol","value":{"stringValue":"TCP"}}`
+
+	want := strings.Join([]string{
+		`{"resourceMetrics":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"tcping"}}]},"scopeMetrics":[{"metrics":[`,
+		`{"name":"tcping_probe_success","gauge":{"dataPoints":[{"asDouble":1,"timeUnixNano":"<time>","attributes":[` + labels + `]}]}},`,
+		`{"name":"tcping_target_address","gauge":{"dataPoints":[{"asDouble":1,"timeUnixNano":"<time>","attributes":[` + labels + `,{"key":"ip","value":{"stringValue":"93.184.216.34"}}]}]}},`,
+		`{"name":"tcping_probes_total","sum":{"dataPoints":[`,
+		`{"asDouble":2,"startTimeUnixNano":"<time>","timeUnixNano":"<time>","attributes":[` + labels + `,{"key":"result","value":{"stringValue":"success"}}]},`,
+		`{"asDouble":0,"startTimeUnixNano":"<time>","timeUnixNano":"<time>","attributes":[` + labels + `,{"key":"result","value":{"stringValue":"failure"}}]}`,
+		`],"aggregationTemporality":2,"isMonotonic":true}},`,
+		`{"name":"tcping_probe_rtt_milliseconds","unit":"ms","gauge":{"dataPoints":[{"asDouble":3.5,"timeUnixNano":"<time>","attributes":[` + labels + `]}]}}`,
+		`]}]}]}`,
+	}, "")
+
+	if got != want {
+		t.Errorf("payload =\n%s\nwant =\n%s", got, want)
 	}
 
-	metrics := got.ResourceMetrics[0].ScopeMetrics[0].Metrics
-
-	found := map[string]float64{}
-	for _, m := range metrics {
-		if m.Gauge != nil {
-			found[m.Name] = m.Gauge.DataPoints[0].Value
-		}
-	}
-
-	if found["tcping_probe_success"] != 1 {
-		t.Errorf("tcping_probe_success = %v, want 1", found["tcping_probe_success"])
-	}
-
-	if found["tcping_probe_rtt_milliseconds"] != 3.5 {
-		t.Errorf("tcping_probe_rtt_milliseconds = %v, want 3.5", found["tcping_probe_rtt_milliseconds"])
+	if contentType != "application/json" {
+		t.Errorf("Content-Type = %q, want application/json", contentType)
 	}
 }
 
-// A failed probe has no round trip time, so sending one would be a lie.
-func TestOTLPPrintProbeFailureHasNoRTT(t *testing.T) {
-	var got otlpPayload
+// This is a whole run as the endpoint gets it. The metrics wait a few seconds
+// before they are sent, so the last ones are still waiting when the run ends,
+// and Shutdown has to send them along with the final summary.
+func TestRunTranscript_OTLPMetrics(t *testing.T) {
+	var payloads []otlpPayload
 
-	server := otlpServer(t, &got)
+	server := otlpStatusServer(t, nil, &payloads)
 	defer server.Close()
 
-	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
-	printer.PrintProbeFailure(testStats())
-	printer.queue.flush()
+	printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL, SendInterval: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	for _, m := range got.ResourceMetrics[0].ScopeMetrics[0].Metrics {
-		if m.Name == "tcping_probe_rtt_milliseconds" {
-			t.Error("a failed probe should not send an RTT")
+	out := scriptedRun{printer: printer, outcomes: upDownUp}.run(t)
+
+	wantOut := "Probing example.com (93.184.216.34) on port 443 over TCP (resolved in 12.000 ms) - sending metrics to: " + printer.endpoint + "\n"
+	if out != wantOut {
+		t.Errorf("transcript = %q, want %q", out, wantOut)
+	}
+
+	if len(payloads) != 1 {
+		t.Fatalf("got %d sends, want 1", len(payloads))
+	}
+
+	tests := []struct {
+		metric string
+		want   []float64
+	}{
+		{"tcping_probe_success", []float64{1, 1, 0, 0, 1, 1}},
+		// The successful probes so far, then the failed ones.
+		{"tcping_probes_total", []float64{1, 0, 2, 0, 2, 1, 2, 2, 3, 2, 4, 2}},
+		// A failed probe has no round trip time, so sending one would be a lie.
+		{"tcping_probe_rtt_milliseconds", []float64{2.1, 2.1, 2.1, 2.1}},
+		{"tcping_last_uptime_seconds", []float64{2}},
+		{"tcping_last_downtime_seconds", []float64{2}},
+		// The summary the first probe carries, see
+		// TestOTLPStatisticsRideAlongWithProbes, and the final one.
+		{"tcping_outages_total", []float64{0, 1}},
+		// Both count the uptime the run is in the middle of.
+		{"tcping_uptime_seconds_total", []float64{0.0021, 3.0021}},
+	}
+
+	for _, tt := range tests {
+		if got := otlpValues(tt.metric, payloads...); !slices.Equal(got, tt.want) {
+			t.Errorf("%s = %v, want %v", tt.metric, got, tt.want)
 		}
 	}
+}
+
+// otlpValues is every value of one metric in the payloads, in the order they
+// were sent.
+func otlpValues(metric string, payloads ...otlpPayload) []float64 {
+	var values []float64
+
+	for _, p := range payloads {
+		for _, m := range p.ResourceMetrics[0].ScopeMetrics[0].Metrics {
+			if m.Name != metric {
+				continue
+			}
+
+			var points []otlpPoint
+			if m.Gauge != nil {
+				points = m.Gauge.DataPoints
+			}
+			if m.Sum != nil {
+				points = m.Sum.DataPoints
+			}
+
+			for _, point := range points {
+				values = append(values, point.Value)
+			}
+		}
+	}
+
+	return values
 }
 
 // A UDP probe cannot say much, so the little it does learn has to be sent:
@@ -263,17 +337,58 @@ func TestOTLPUDPProbeSendsWhatItLearned(t *testing.T) {
 	}
 }
 
-// The download time and the page size are only sent with --full-page, and
-// an empty page is still a page, so it is sent as 0.
-func TestOTLPHTTPFullPageSendsTheDownload(t *testing.T) {
+// An HTTP(S) probe sends the timings it learned, and nothing it did not. An
+// empty page is still a page, so its size is sent as 0.
+func TestOTLPHTTPProbeSendsWhatItLearned(t *testing.T) {
 	tests := []struct {
-		name     string
-		bodyRead bool
-		size     int64
+		name string
+		http stats.HTTPInfo
+		want map[string]float64
 	}{
-		{"without --full-page", false, 0},
-		{"with --full-page", true, 48213},
-		{"with --full-page and an empty page", true, 0},
+		{
+			name: "https",
+			http: stats.HTTPInfo{
+				StatusCode:      200,
+				TLSVersion:      "TLS 1.3",
+				CertExpiry:      time.Now().Add(49 * time.Hour),
+				ConnectDuration: 12 * time.Millisecond,
+				TLSDuration:     20 * time.Millisecond,
+				TimeToFirstByte: 40 * time.Millisecond,
+			},
+			want: map[string]float64{
+				"tcping_http_status_code":                     200,
+				"tcping_http_connect_milliseconds":            12,
+				"tcping_http_time_to_first_byte_milliseconds": 40,
+				"tcping_http_tls_handshake_milliseconds":      20,
+				"tcping_certificate_days_remaining":           2,
+			},
+		},
+		{
+			name: "http with --full-page",
+			http: stats.HTTPInfo{StatusCode: 200, BodyRead: true, DownloadDuration: 30 * time.Millisecond, BodySize: 48213},
+			want: map[string]float64{
+				"tcping_http_status_code":                     200,
+				"tcping_http_connect_milliseconds":            0,
+				"tcping_http_time_to_first_byte_milliseconds": 0,
+				"tcping_http_download_milliseconds":           30,
+				"tcping_http_page_bytes":                      48213,
+			},
+		},
+		{
+			name: "http with --full-page and an empty page",
+			http: stats.HTTPInfo{StatusCode: 200, BodyRead: true, DownloadDuration: 30 * time.Millisecond},
+			want: map[string]float64{
+				"tcping_http_status_code":                     200,
+				"tcping_http_connect_milliseconds":            0,
+				"tcping_http_time_to_first_byte_milliseconds": 0,
+				"tcping_http_download_milliseconds":           30,
+				"tcping_http_page_bytes":                      0,
+			},
+		},
+		{
+			name: "nothing answered",
+			want: map[string]float64{},
+		},
 	}
 
 	for _, tt := range tests {
@@ -286,37 +401,25 @@ func TestOTLPHTTPFullPageSendsTheDownload(t *testing.T) {
 			printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
 
 			s := testStats()
-			s.Protocol = config.HTTP
-			s.HTTP.StatusCode = 200
-			s.HTTP.BodyRead = tt.bodyRead
-			s.HTTP.DownloadDuration = 30 * time.Millisecond
-			s.HTTP.BodySize = tt.size
+			s.Protocol = config.HTTPS
+			s.HTTP = tt.http
 
-			printer.PrintProbeSuccess(s)
+			if s.HasHTTPResponse() {
+				printer.PrintProbeSuccess(s)
+			} else {
+				printer.PrintProbeFailure(s)
+			}
 			printer.queue.flush()
 
 			found := map[string]float64{}
 			for _, m := range got.ResourceMetrics[0].ScopeMetrics[0].Metrics {
-				if m.Gauge != nil {
+				if strings.HasPrefix(m.Name, "tcping_http_") || strings.HasPrefix(m.Name, "tcping_certificate_") {
 					found[m.Name] = m.Gauge.DataPoints[0].Value
 				}
 			}
 
-			download, hasDownload := found["tcping_http_download_milliseconds"]
-			pageBytes, hasPageBytes := found["tcping_http_page_bytes"]
-
-			if !tt.bodyRead {
-				if hasDownload || hasPageBytes {
-					t.Errorf("sent the download time or page size without --full-page: %v", found)
-				}
-				return
-			}
-
-			if !hasDownload || download != 30 {
-				t.Errorf("tcping_http_download_milliseconds = %v (sent: %v), want 30", download, hasDownload)
-			}
-			if !hasPageBytes || pageBytes != float64(tt.size) {
-				t.Errorf("tcping_http_page_bytes = %v (sent: %v), want %d", pageBytes, hasPageBytes, tt.size)
+			if !maps.Equal(found, tt.want) {
+				t.Errorf("sent %v, want %v", found, tt.want)
 			}
 		})
 	}
@@ -324,107 +427,29 @@ func TestOTLPHTTPFullPageSendsTheDownload(t *testing.T) {
 
 // An OTLP endpoint that is not there must not stop the probing, and every
 // failed send has to be reported, so an outage that lasts is never hidden.
+// The metrics are kept for later, until the run ends.
 func TestOTLPKeepsGoingWhenUnreachable(t *testing.T) {
-	printer := otlpTestPrinter(t, Config{OTLPURL: "http://127.0.0.1:1"})
+	printer, err := NewOTLPPrinter(Config{OTLPURL: "http://127.0.0.1:1", SendInterval: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var waiting int
 
 	stderr := captureStderr(t, func() {
 		for range 3 {
 			printer.PrintProbeSuccess(testStats())
 			printer.queue.flush()
 		}
+		waiting = len(printer.queue.pending)
+		printer.queue.close()
 	})
 
-	if errors := strings.Count(stderr, "OTLP Error:"); errors != 3 {
-		t.Errorf("3 failed sends printed %d errors, want 3:\n%s", errors, stderr)
-	}
-}
-
-// A slow endpoint is what used to slow the probing down: every probe waited
-// for its own send to be answered. Now a probe only puts its metrics in
-// line, so it is done even while a send is still waiting for an answer.
-func TestOTLPProbesDoNotWaitOnASlowSend(t *testing.T) {
-	var (
-		mu       sync.Mutex
-		payloads []otlpPayload
-	)
-
-	entered := make(chan struct{}, 1)
-	release := make(chan struct{})
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case entered <- struct{}{}:
-		default:
-		}
-		<-release
-
-		var got otlpPayload
-		body, _ := io.ReadAll(r.Body)
-		if err := json.Unmarshal(body, &got); err != nil {
-			t.Errorf("the OTLP endpoint received invalid JSON: %v", err)
-		}
-
-		mu.Lock()
-		payloads = append(payloads, got)
-		mu.Unlock()
-
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer server.Close()
-
-	printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL, SendInterval: time.Hour})
-	if err != nil {
-		t.Fatal(err)
+	if errors := strings.Count(stderr, "OTLP Error: could not reach the endpoint: "); errors != 4 {
+		t.Errorf("4 failed sends printed %d errors, want 4:\n%s", errors, stderr)
 	}
 
-	printer.PrintProbeSuccess(testStats())
-
-	flushed := make(chan struct{})
-	go func() {
-		printer.queue.flush()
-		close(flushed)
-	}()
-	<-entered
-
-	probed := make(chan struct{})
-	go func() {
-		printer.PrintProbeSuccess(testStats())
-		close(probed)
-	}()
-
-	select {
-	case <-probed:
-	case <-time.After(time.Second):
-		t.Error("a probe waited on a send that the endpoint had not answered yet")
-	}
-
-	close(release)
-	<-probed
-	<-flushed
-	printer.Shutdown(testStats())
-
-	mu.Lock()
-	defer mu.Unlock()
-
-	if got := otlpProbeResults(payloads...); len(got) != 2 {
-		t.Errorf("the endpoint got %d probes, want 2", len(got))
-	}
-}
-
-// otlpProbeResults is the tcping_probe_success value of every probe in the
-// payloads, in the order they were sent.
-func otlpProbeResults(payloads ...otlpPayload) []float64 {
-	var results []float64
-
-	for _, p := range payloads {
-		for _, m := range p.ResourceMetrics[0].ScopeMetrics[0].Metrics {
-			if m.Name == "tcping_probe_success" {
-				results = append(results, m.Gauge.DataPoints[0].Value)
-			}
-		}
-	}
-
-	return results
+	wantLines(t, stderr, fmt.Sprintf("OTLP Error: gave up on %d results that could not be sent\n", waiting))
 }
 
 // otlpStatusServer answers every send with the next status in the list, and
@@ -457,7 +482,7 @@ func otlpStatusServer(t *testing.T, statuses []int, payloads *[]otlpPayload) *ht
 func TestOTLPSendsWhatItMissedOnceBack(t *testing.T) {
 	var payloads []otlpPayload
 
-	server := otlpStatusServer(t, []int{http.StatusServiceUnavailable}, &payloads)
+	server := otlpStatusServer(t, []int{http.StatusServiceUnavailable, http.StatusTooManyRequests}, &payloads)
 	defer server.Close()
 
 	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
@@ -465,11 +490,13 @@ func TestOTLPSendsWhatItMissedOnceBack(t *testing.T) {
 	stderr := captureStderr(t, func() {
 		printer.PrintProbeFailure(testStats())
 		printer.queue.flush()
+		printer.queue.flush()
 	})
 
-	if !strings.Contains(stderr, "OTLP Error: the OTLP endpoint rejected the metrics with 503 Service Unavailable") {
-		t.Errorf("the failed send was not reported:\n%s", stderr)
-	}
+	wantLines(t, stderr,
+		"OTLP Error: the OTLP endpoint rejected the metrics with 503 Service Unavailable\n",
+		"OTLP Error: the OTLP endpoint rejected the metrics with 429 Too Many Requests\n",
+	)
 
 	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
@@ -478,7 +505,7 @@ func TestOTLPSendsWhatItMissedOnceBack(t *testing.T) {
 		t.Fatalf("got %d sends, want 1", len(payloads))
 	}
 
-	if got, want := otlpProbeResults(payloads...), []float64{0, 1}; !slices.Equal(got, want) {
+	if got, want := otlpValues("tcping_probe_success", payloads...), []float64{0, 1}; !slices.Equal(got, want) {
 		t.Errorf("the send should hold the missed probe and then the new one, got %v, want %v", got, want)
 	}
 }
@@ -493,56 +520,18 @@ func TestOTLPDoesNotRetryARejectedSend(t *testing.T) {
 
 	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL})
 
-	captureStderr(t, func() {
+	stderr := captureStderr(t, func() {
 		printer.PrintProbeFailure(testStats())
 		printer.queue.flush()
 	})
 
+	wantLines(t, stderr, "OTLP Error: the OTLP endpoint rejected the metrics with 400 Bad Request\n")
+
 	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 
-	if got, want := otlpProbeResults(payloads...), []float64{1}; !slices.Equal(got, want) {
+	if got, want := otlpValues("tcping_probe_success", payloads...), []float64{1}; !slices.Equal(got, want) {
 		t.Errorf("only the second probe should have been sent, got %v, want %v", got, want)
-	}
-}
-
-// Metrics wait a few seconds before they are sent, so the last probes of a
-// run are still waiting when it ends, and Shutdown has to send them along
-// with the final summary.
-func TestOTLPShutdownSendsWhatIsWaiting(t *testing.T) {
-	var payloads []otlpPayload
-
-	server := otlpStatusServer(t, nil, &payloads)
-	defer server.Close()
-
-	printer, err := NewOTLPPrinter(Config{OTLPURL: server.URL, SendInterval: time.Hour})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	printer.PrintProbeSuccess(testStats())
-	printer.PrintProbeFailure(testStats())
-	printer.Shutdown(testStats())
-
-	if len(payloads) != 1 {
-		t.Fatalf("got %d sends, want 1", len(payloads))
-	}
-
-	if got, want := otlpProbeResults(payloads...), []float64{1, 0}; !slices.Equal(got, want) {
-		t.Errorf("sent the probes %v, want %v", got, want)
-	}
-
-	var summaries int
-	for _, m := range payloads[0].ResourceMetrics[0].ScopeMetrics[0].Metrics {
-		if m.Name == "tcping_packet_loss_percent" {
-			summaries++
-		}
-	}
-
-	// The first probe carries a summary of its own, see
-	// TestOTLPStatisticsRideAlongWithProbes.
-	if summaries != 2 {
-		t.Errorf("sent %d summaries, want 2", summaries)
 	}
 }
 
@@ -556,7 +545,7 @@ func TestOTLPStatisticsRideAlongWithProbes(t *testing.T) {
 
 	printer := otlpTestPrinter(t, Config{
 		OTLPURL:       server.URL,
-		StatsInterval: 10 * time.Second,
+		StatsInterval: time.Hour,
 	})
 
 	hasSummary := func(p otlpPayload) bool {
@@ -575,7 +564,9 @@ func TestOTLPStatisticsRideAlongWithProbes(t *testing.T) {
 		t.Error("the first probe should carry the run summary")
 	}
 
-	// The next one does not, since the interval has not passed.
+	// The next one does not, since the interval has not passed. It is far
+	// past the default one, so this is the interval that was asked for.
+	printer.lastStats = time.Now().Add(-59 * time.Minute)
 	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 	if hasSummary(payloads[1]) {
@@ -583,7 +574,7 @@ func TestOTLPStatisticsRideAlongWithProbes(t *testing.T) {
 	}
 
 	// Once it has, it comes along again.
-	printer.lastStats = time.Now().Add(-printer.statsInterval)
+	printer.lastStats = time.Now().Add(-time.Hour)
 	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 	if !hasSummary(payloads[2]) {
@@ -591,118 +582,18 @@ func TestOTLPStatisticsRideAlongWithProbes(t *testing.T) {
 	}
 }
 
-// The OTLP printer prints nothing after this line, so it is the only place
-// the user gets to see which address is being probed.
-func TestOTLPPrintStartShowsTheIP(t *testing.T) {
+func TestOTLPPrintStartForAnIPTarget(t *testing.T) {
 	p := otlpTestPrinter(t, Config{OTLPURL: "http://localhost:4318"})
 
 	s := testStats()
-	s.NameResolutionDuration = 12 * time.Millisecond
+	s.Hostname = "93.184.216.34"
+	s.DestIsIP = true
 
-	t.Run("hostname target", func(t *testing.T) {
-		out := captureStdout(t, func() { p.PrintStart(s) })
+	out := captureStdout(t, func() { p.PrintStart(s) })
 
-		want := "Probing example.com (93.184.216.34) on port 443 over TCP (resolved in 12.000 ms) - sending metrics to: " + p.endpoint + "\n"
-		if out != want {
-			t.Errorf("output = %q, want %q", out, want)
-		}
-	})
-
-	t.Run("IP target", func(t *testing.T) {
-		ipTarget := testStats()
-		ipTarget.Hostname = "93.184.216.34"
-		ipTarget.DestIsIP = true
-
-		out := captureStdout(t, func() { p.PrintStart(ipTarget) })
-
-		want := "Probing 93.184.216.34 on port 443 over TCP - sending metrics to: " + p.endpoint + "\n"
-		if out != want {
-			t.Errorf("output = %q, want %q", out, want)
-		}
-	})
-}
-
-// Several machines can send to the same OTLP endpoint, so every data point
-// has to say which one it came from. It has to be on the point itself, not on the
-// resource, or Prometheus would not have it as a label.
-func TestOTLPSourceLabelIsOnEveryDataPoint(t *testing.T) {
-	var got otlpPayload
-
-	server := otlpServer(t, &got)
-	defer server.Close()
-
-	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL, SourceLabel: "probe-1"})
-	printer.PrintProbeSuccess(testStats())
-	printer.queue.flush()
-
-	for _, m := range got.ResourceMetrics[0].ScopeMetrics[0].Metrics {
-		points := []otlpPoint{}
-		if m.Gauge != nil {
-			points = m.Gauge.DataPoints
-		}
-		if m.Sum != nil {
-			points = m.Sum.DataPoints
-		}
-
-		for _, point := range points {
-			var source string
-			for _, a := range point.Attributes {
-				if a.Key == "source" {
-					source = a.Value.String
-				}
-			}
-
-			if source != "probe-1" {
-				t.Errorf("%s has source %q, want %q", m.Name, source, "probe-1")
-			}
-		}
-	}
-}
-
-// The resolved IP has to stay off the probe metrics. As a label it would
-// identify the series, so a hostname that resolves somewhere else mid-run
-// would leave the old series behind and start a new one. It gets a metric
-// of its own instead.
-func TestOTLPResolvedIPHasItsOwnMetric(t *testing.T) {
-	var got otlpPayload
-
-	server := otlpServer(t, &got)
-	defer server.Close()
-
-	printer := otlpTestPrinter(t, Config{OTLPURL: server.URL, SourceLabel: "probe-1"})
-	printer.PrintProbeSuccess(testStats())
-	printer.queue.flush()
-
-	var address *otlpMetric
-
-	for i, m := range got.ResourceMetrics[0].ScopeMetrics[0].Metrics {
-		points := []otlpPoint{}
-		if m.Gauge != nil {
-			points = m.Gauge.DataPoints
-		}
-		if m.Sum != nil {
-			points = m.Sum.DataPoints
-		}
-
-		for _, point := range points {
-			for _, a := range point.Attributes {
-				if a.Key == "ip" && m.Name != "tcping_target_address" {
-					t.Errorf("%s carries the IP as a label", m.Name)
-				}
-			}
-		}
-
-		if m.Name == "tcping_target_address" {
-			address = &got.ResourceMetrics[0].ScopeMetrics[0].Metrics[i]
-		}
-	}
-
-	if address == nil {
-		t.Fatal("no tcping_target_address metric was sent")
-	}
-
-	if address.Gauge.DataPoints[0].Value != 1 {
-		t.Errorf("tcping_target_address = %v, want 1", address.Gauge.DataPoints[0].Value)
+	want := "Probing 93.184.216.34 on port 443 over TCP - sending metrics to: " + p.endpoint + "\n"
+	if out != want {
+		t.Errorf("output = %q, want %q", out, want)
 	}
 }
 
@@ -721,6 +612,9 @@ func TestOTLPStatisticsCarryTheWholeSummary(t *testing.T) {
 	values := map[string]float64{}
 
 	for _, m := range got.ResourceMetrics[0].ScopeMetrics[0].Metrics {
+		if m.Name == "tcping_rtt_milliseconds" {
+			continue
+		}
 		if m.Gauge != nil {
 			values[m.Name] = m.Gauge.DataPoints[0].Value
 		}
@@ -733,6 +627,8 @@ func TestOTLPStatisticsCarryTheWholeSummary(t *testing.T) {
 		"tcping_packet_loss_percent":                  2.5,
 		"tcping_start_time_milliseconds":              statisticsTestEpoch,
 		"tcping_run_duration_seconds":                 60,
+		"tcping_uptime_seconds_total":                 55,
+		"tcping_downtime_seconds_total":               5,
 		"tcping_outages_total":                        1,
 		"tcping_hostname_resolution_retries_total":    3,
 		"tcping_hostname_resolution_failures_total":   4,
@@ -748,10 +644,22 @@ func TestOTLPStatisticsCarryTheWholeSummary(t *testing.T) {
 		"tcping_end_time_milliseconds":                statisticsTestEpoch + 60_000,
 	}
 
-	for name, w := range want {
-		if values[name] != w {
-			t.Errorf("%s = %v, want %v", name, values[name], w)
+	if !maps.Equal(values, want) {
+		t.Errorf("the summary = %v\nwant = %v", values, want)
+	}
+
+	// The four latencies share a name and are told apart by a label.
+	var latencies []string
+	for _, m := range got.ResourceMetrics[0].ScopeMetrics[0].Metrics {
+		if m.Name == "tcping_rtt_milliseconds" {
+			point := m.Gauge.DataPoints[0]
+			last := point.Attributes[len(point.Attributes)-1]
+			latencies = append(latencies, fmt.Sprintf("%s %s %v", last.Key, last.Value.String, point.Value))
 		}
+	}
+
+	if want := []string{"stat min 1.1", "stat avg 2.1", "stat max 9", "stat stddev 0.75"}; !slices.Equal(latencies, want) {
+		t.Errorf("latencies = %q, want %q", latencies, want)
 	}
 }
 

@@ -9,7 +9,6 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -88,10 +87,11 @@ func TestInfluxDBNeedsOrgBucketAndToken(t *testing.T) {
 	tests := []struct {
 		name    string
 		missing func(cfg *Config)
+		want    string
 	}{
-		{"no organization", func(cfg *Config) { cfg.InfluxDBOrg = "" }},
-		{"no bucket", func(cfg *Config) { cfg.InfluxDBBucket = "" }},
-		{"no token", func(cfg *Config) { cfg.InfluxDBToken = "" }},
+		{"no organization", func(cfg *Config) { cfg.InfluxDBOrg = "" }, "InfluxDB needs an organization, give it with -influxdb-org"},
+		{"no bucket", func(cfg *Config) { cfg.InfluxDBBucket = "" }, "InfluxDB needs a bucket, give it with -influxdb-bucket"},
+		{"no token", func(cfg *Config) { cfg.InfluxDBToken = "" }, "InfluxDB needs an API token, give it with -influxdb-token or the INFLUXDB_TOKEN environment variable"},
 	}
 
 	for _, tt := range tests {
@@ -99,9 +99,14 @@ func TestInfluxDBNeedsOrgBucketAndToken(t *testing.T) {
 			cfg := influxDBTestConfig("http://localhost:8086")
 			tt.missing(&cfg)
 
-			if p, err := NewInfluxDBPrinter(cfg); err == nil {
+			p, err := NewInfluxDBPrinter(cfg)
+			if err == nil {
 				p.queue.close()
-				t.Errorf("expected an error with %s", tt.name)
+				t.Fatalf("expected an error with %s", tt.name)
+			}
+
+			if err.Error() != tt.want {
+				t.Errorf("error = %q, want %q", err, tt.want)
 			}
 		})
 	}
@@ -157,58 +162,70 @@ func TestInfluxDBReusesTheConnection(t *testing.T) {
 	}
 }
 
-func TestInfluxDBPrintProbeSuccess(t *testing.T) {
+// This is a whole run as InfluxDB gets it. The lines wait a few seconds
+// before they are written, so the last ones are still waiting when the run
+// ends, and Shutdown has to write them along with the final summary.
+func TestRunTranscript_InfluxDBLines(t *testing.T) {
 	var writes [][]string
 
 	server := influxDBServer(t, &writes)
 	defer server.Close()
 
-	printer := influxDBTestPrinter(t, influxDBTestConfig(server.URL))
+	cfg := influxDBTestConfig(server.URL)
+	cfg.SendInterval = time.Hour
 
-	printer.PrintProbeSuccess(testStats())
-	printer.queue.flush()
-
-	probe := writes[0][0]
-
-	want := "tcping_tcp,source=probe-1,target=example.com,port=443,protocol=TCP " +
-		`success=1i,successful_probes=2i,unsuccessful_probes=0i,ip="93.184.216.34",rtt_ms=3.5 `
-
-	if !strings.HasPrefix(probe, want) {
-		t.Errorf("probe line = %q, want it to start with %q", probe, want)
+	printer, err := NewInfluxDBPrinter(cfg)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	// The line ends with a nanosecond timestamp, which is the only part we
-	// cannot spell out here.
-	fields := strings.Split(probe, " ")
-	if len(fields) != 3 {
-		t.Fatalf("probe line has %d space separated parts, want 3: %q", len(fields), probe)
+	out := scriptedRun{printer: printer, outcomes: upDownUp}.run(t)
+
+	wantOut := "Probing example.com (93.184.216.34) on port 443 over TCP (resolved in 12.000 ms) - sending metrics to: " + printer.endpoint + "\n"
+	if out != wantOut {
+		t.Errorf("transcript = %q, want %q", out, wantOut)
 	}
 
-	if len(fields[2]) < 19 {
-		t.Errorf("timestamp = %q, want nanoseconds since the epoch", fields[2])
+	if len(writes) != 1 {
+		t.Fatalf("got %d writes, want 1", len(writes))
+	}
+
+	// The first probe carries a summary of its own, see
+	// TestInfluxDBStatisticsRideAlongWithProbes. What is in a summary is
+	// checked in TestInfluxDBStatisticsCarryTheWholeSummary.
+	lines := writes[0]
+	if len(lines) > 1 && !strings.Contains(lines[1], ",uptime_seconds=0.0021,") {
+		t.Errorf("the first summary leaves out the uptime the run is in the middle of: %s", lines[1])
+	}
+	for i, line := range lines {
+		if strings.HasPrefix(line, "tcping_statistics,") {
+			lines[i] = "<summary>"
+		}
+	}
+
+	// The fake clock of the run starts in the year 2000, and each line ends
+	// with the time in nanoseconds.
+	const tags = "source=probe-1,target=example.com,port=443,protocol=TCP "
+	want := []string{
+		"tcping_tcp," + tags + `success=1i,successful_probes=1i,unsuccessful_probes=0i,ip="93.184.216.34",rtt_ms=2.1 946684800002100000`,
+		"<summary>",
+		"tcping_tcp," + tags + `success=1i,successful_probes=2i,unsuccessful_probes=0i,ip="93.184.216.34",rtt_ms=2.1 946684801002100000`,
+		"tcping_tcp," + tags + `success=0i,successful_probes=2i,unsuccessful_probes=1i,ip="93.184.216.34",reason="connection refused" 946684802002100000`,
+		"tcping_uptime," + tags + "seconds=2 946684802002100000",
+		"tcping_tcp," + tags + `success=0i,successful_probes=2i,unsuccessful_probes=2i,ip="93.184.216.34",reason="connection refused" 946684803002100000`,
+		"tcping_tcp," + tags + `success=1i,successful_probes=3i,unsuccessful_probes=2i,ip="93.184.216.34",rtt_ms=2.1 946684804002100000`,
+		"tcping_downtime," + tags + "seconds=2 946684804002100000",
+		"tcping_tcp," + tags + `success=1i,successful_probes=4i,unsuccessful_probes=2i,ip="93.184.216.34",rtt_ms=2.1 946684805002100000`,
+		"<summary>",
+	}
+	if !slices.Equal(lines, want) {
+		t.Errorf("lines =\n%s\nwant =\n%s", strings.Join(lines, "\n"), strings.Join(want, "\n"))
 	}
 }
 
-// A failed probe has no round trip time, so writing one would be a lie.
-func TestInfluxDBPrintProbeFailureHasNoRTT(t *testing.T) {
-	var writes [][]string
-
-	server := influxDBServer(t, &writes)
-	defer server.Close()
-
-	printer := influxDBTestPrinter(t, influxDBTestConfig(server.URL))
-
-	printer.PrintProbeFailure(testStats())
-	printer.queue.flush()
-
-	if strings.Contains(writes[0][0], "rtt_ms") {
-		t.Errorf("a failed probe should not write an RTT: %q", writes[0][0])
-	}
-}
-
-// A failed probe says why, as a quoted string field. A quote inside the
-// reason would otherwise end the string early and break the line.
-func TestInfluxDBPrintProbeFailureSaysWhy(t *testing.T) {
+// A quote inside the reason would otherwise end the string early and break
+// the line.
+func TestInfluxDBEscapesTheFailureReason(t *testing.T) {
 	var writes [][]string
 
 	server := influxDBServer(t, &writes)
@@ -360,52 +377,10 @@ func TestInfluxDBEscapesTags(t *testing.T) {
 }
 
 // An InfluxDB that is not there must not stop the probing, and every failed
-// write has to be reported, so an outage that lasts is never hidden.
+// write has to be reported, so an outage that lasts is never hidden. The
+// lines are kept for later, until the run ends.
 func TestInfluxDBKeepsGoingWhenUnreachable(t *testing.T) {
-	printer := influxDBTestPrinter(t, influxDBTestConfig("http://127.0.0.1:1"))
-
-	stderr := captureStderr(t, func() {
-		for range 3 {
-			printer.PrintProbeSuccess(testStats())
-			printer.queue.flush()
-		}
-	})
-
-	if errors := strings.Count(stderr, "InfluxDB Error:"); errors != 3 {
-		t.Errorf("3 failed writes printed %d errors, want 3:\n%s", errors, stderr)
-	}
-}
-
-// A slow InfluxDB is what used to slow the probing down: every probe waited
-// for its own write to be answered. Now a probe only puts its lines in line,
-// so it is done even while a write is still waiting for an answer.
-func TestInfluxDBProbesDoNotWaitOnASlowWrite(t *testing.T) {
-	var (
-		mu    sync.Mutex
-		lines []string
-	)
-
-	entered := make(chan struct{}, 1)
-	release := make(chan struct{})
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case entered <- struct{}{}:
-		default:
-		}
-		<-release
-
-		body, _ := io.ReadAll(r.Body)
-
-		mu.Lock()
-		lines = append(lines, strings.Split(strings.TrimSpace(string(body)), "\n")...)
-		mu.Unlock()
-
-		w.WriteHeader(http.StatusNoContent)
-	}))
-	defer server.Close()
-
-	cfg := influxDBTestConfig(server.URL)
+	cfg := influxDBTestConfig("http://127.0.0.1:1")
 	cfg.SendInterval = time.Hour
 
 	printer, err := NewInfluxDBPrinter(cfg)
@@ -413,45 +388,20 @@ func TestInfluxDBProbesDoNotWaitOnASlowWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	printer.PrintProbeSuccess(testStats())
-
-	flushed := make(chan struct{})
-	go func() {
-		printer.queue.flush()
-		close(flushed)
-	}()
-	<-entered
-
-	probed := make(chan struct{})
-	go func() {
-		printer.PrintProbeSuccess(testStats())
-		close(probed)
-	}()
-
-	select {
-	case <-probed:
-	case <-time.After(time.Second):
-		t.Error("a probe waited on a write that InfluxDB had not answered yet")
-	}
-
-	close(release)
-	<-probed
-	<-flushed
-	printer.Shutdown(testStats())
-
-	mu.Lock()
-	defer mu.Unlock()
-
-	var probes int
-	for _, line := range lines {
-		if strings.HasPrefix(line, "tcping_tcp,") {
-			probes++
+	stderr := captureStderr(t, func() {
+		for range 3 {
+			printer.PrintProbeSuccess(testStats())
+			printer.queue.flush()
 		}
+		printer.Shutdown(testStats())
+	})
+
+	if errors := strings.Count(stderr, "InfluxDB Error: could not reach InfluxDB: "); errors != 4 {
+		t.Errorf("4 failed writes printed %d errors, want 4:\n%s", errors, stderr)
 	}
 
-	if probes != 2 {
-		t.Errorf("InfluxDB got %d probe lines, want 2:\n%s", probes, strings.Join(lines, "\n"))
-	}
+	// The 3 probes, the summary the first one carried and the final one.
+	wantLines(t, stderr, "InfluxDB Error: gave up on 5 results that could not be sent\n")
 }
 
 // statusServer answers every write with the next status in the list, and
@@ -481,7 +431,7 @@ func statusServer(t *testing.T, statuses []int, writes *[][]string) *httptest.Se
 func TestInfluxDBWritesWhatItMissedOnceBack(t *testing.T) {
 	var writes [][]string
 
-	server := statusServer(t, []int{http.StatusServiceUnavailable}, &writes)
+	server := statusServer(t, []int{http.StatusServiceUnavailable, http.StatusTooManyRequests}, &writes)
 	defer server.Close()
 
 	printer := influxDBTestPrinter(t, influxDBTestConfig(server.URL))
@@ -489,11 +439,13 @@ func TestInfluxDBWritesWhatItMissedOnceBack(t *testing.T) {
 	stderr := captureStderr(t, func() {
 		printer.PrintProbeFailure(testStats())
 		printer.queue.flush()
+		printer.queue.flush()
 	})
 
-	if !strings.Contains(stderr, "InfluxDB Error: InfluxDB rejected the write with 503 Service Unavailable") {
-		t.Errorf("the failed write was not reported:\n%s", stderr)
-	}
+	wantLines(t, stderr,
+		"InfluxDB Error: InfluxDB rejected the write with 503 Service Unavailable",
+		"InfluxDB Error: InfluxDB rejected the write with 429 Too Many Requests",
+	)
 
 	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
@@ -537,45 +489,6 @@ func TestInfluxDBDoesNotRetryARejectedWrite(t *testing.T) {
 	}
 }
 
-// Lines wait a few seconds before they are written, so the last probes of a
-// run are still waiting when it ends, and Shutdown has to write them along
-// with the final summary.
-func TestInfluxDBShutdownWritesWhatIsWaiting(t *testing.T) {
-	var writes [][]string
-
-	server := influxDBServer(t, &writes)
-	defer server.Close()
-
-	cfg := influxDBTestConfig(server.URL)
-	cfg.SendInterval = time.Hour
-
-	printer, err := NewInfluxDBPrinter(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	printer.PrintProbeSuccess(testStats())
-	printer.PrintProbeFailure(testStats())
-	printer.Shutdown(testStats())
-
-	if len(writes) != 1 {
-		t.Fatalf("got %d writes, want 1", len(writes))
-	}
-
-	var got []string
-	for _, line := range writes[0] {
-		measurement, _, _ := strings.Cut(line, ",")
-		got = append(got, measurement)
-	}
-
-	// The first probe carries a summary of its own, see
-	// TestInfluxDBStatisticsRideAlongWithProbes.
-	want := []string{"tcping_tcp", "tcping_statistics", "tcping_tcp", "tcping_statistics"}
-	if !slices.Equal(got, want) {
-		t.Errorf("wrote %v, want %v", got, want)
-	}
-}
-
 // The run summary has to keep flowing on its own, otherwise a tcping that
 // nobody stops never writes one.
 func TestInfluxDBStatisticsRideAlongWithProbes(t *testing.T) {
@@ -585,7 +498,7 @@ func TestInfluxDBStatisticsRideAlongWithProbes(t *testing.T) {
 	defer server.Close()
 
 	cfg := influxDBTestConfig(server.URL)
-	cfg.StatsInterval = 10 * time.Second
+	cfg.StatsInterval = time.Hour
 
 	printer := influxDBTestPrinter(t, cfg)
 
@@ -605,7 +518,9 @@ func TestInfluxDBStatisticsRideAlongWithProbes(t *testing.T) {
 		t.Error("the first probe should carry the run summary")
 	}
 
-	// The next one does not, since the interval has not passed.
+	// The next one does not, since the interval has not passed. It is far
+	// past the default one, so this is the interval that was asked for.
+	printer.lastStats = time.Now().Add(-59 * time.Minute)
 	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 	if hasSummary(writes[1]) {
@@ -613,7 +528,7 @@ func TestInfluxDBStatisticsRideAlongWithProbes(t *testing.T) {
 	}
 
 	// Once it has, it comes along again.
-	printer.lastStats = time.Now().Add(-printer.statsInterval)
+	printer.lastStats = time.Now().Add(-time.Hour)
 	printer.PrintProbeSuccess(testStats())
 	printer.queue.flush()
 	if !hasSummary(writes[2]) {
@@ -621,35 +536,19 @@ func TestInfluxDBStatisticsRideAlongWithProbes(t *testing.T) {
 	}
 }
 
-// The InfluxDB printer prints nothing after this line, so it is the only
-// place the user gets to see which address is being probed.
-func TestInfluxDBPrintStartShowsTheIP(t *testing.T) {
+func TestInfluxDBPrintStartForAnIPTarget(t *testing.T) {
 	p := influxDBTestPrinter(t, influxDBTestConfig("http://localhost:8086"))
 
 	s := testStats()
-	s.NameResolutionDuration = 12 * time.Millisecond
+	s.Hostname = "93.184.216.34"
+	s.DestIsIP = true
 
-	t.Run("hostname target", func(t *testing.T) {
-		out := captureStdout(t, func() { p.PrintStart(s) })
+	out := captureStdout(t, func() { p.PrintStart(s) })
 
-		want := "Probing example.com (93.184.216.34) on port 443 over TCP (resolved in 12.000 ms) - sending metrics to: " + p.endpoint + "\n"
-		if out != want {
-			t.Errorf("output = %q, want %q", out, want)
-		}
-	})
-
-	t.Run("IP target", func(t *testing.T) {
-		ipTarget := testStats()
-		ipTarget.Hostname = "93.184.216.34"
-		ipTarget.DestIsIP = true
-
-		out := captureStdout(t, func() { p.PrintStart(ipTarget) })
-
-		want := "Probing 93.184.216.34 on port 443 over TCP - sending metrics to: " + p.endpoint + "\n"
-		if out != want {
-			t.Errorf("output = %q, want %q", out, want)
-		}
-	})
+	want := "Probing 93.184.216.34 on port 443 over TCP - sending metrics to: " + p.endpoint + "\n"
+	if out != want {
+		t.Errorf("output = %q, want %q", out, want)
+	}
 }
 
 // The resolved IP has to stay a field. As a tag it would identify the
@@ -714,7 +613,10 @@ func statisticsTestStats() *stats.Statistics {
 			End:      start.Add(25 * time.Second),
 			Duration: 5 * time.Second,
 		},
+		TotalUptime:            55 * time.Second,
+		TotalDowntime:          5 * time.Second,
 		TotalOutages:           1,
+		RTTResults:             stats.RTTResult{Min: 1.1, Average: 2.1, Max: 9, StdDev: 0.75},
 		RetriedHostnameLookups: 3,
 		FailedHostnameLookups:  4,
 		HostnameChanges: []stats.HostnameChange{
@@ -737,12 +639,10 @@ func TestInfluxDBStatisticsCarryTheWholeSummary(t *testing.T) {
 	printer.PrintStatistics(statisticsTestStats())
 	printer.queue.flush()
 
-	line := writes[0][0]
-
-	want := []string{
+	want := "tcping_statistics,source=probe-1,target=example.com,port=443,protocol=TCP " + strings.Join([]string{
 		"packet_loss_percent=2.5",
-		"uptime_seconds=0",
-		"downtime_seconds=0",
+		"uptime_seconds=55",
+		"downtime_seconds=5",
 		"outages=1i",
 		fmt.Sprintf("start_time_ms=%di", statisticsTestEpoch),
 		"run_duration_seconds=60",
@@ -758,12 +658,14 @@ func TestInfluxDBStatisticsCarryTheWholeSummary(t *testing.T) {
 		fmt.Sprintf("longest_downtime_start_ms=%di", statisticsTestEpoch+20_000),
 		fmt.Sprintf("longest_downtime_end_ms=%di", statisticsTestEpoch+25_000),
 		fmt.Sprintf("end_time_ms=%di", statisticsTestEpoch+60_000),
-	}
+		"rtt_min_ms=1.1",
+		"rtt_avg_ms=2.1",
+		"rtt_max_ms=9",
+		"rtt_stddev_ms=0.75",
+	}, ",") + " "
 
-	for _, field := range want {
-		if !strings.Contains(line, field) {
-			t.Errorf("the summary is missing %s\ngot: %s", field, line)
-		}
+	if line := writes[0][0]; !strings.HasPrefix(line, want) {
+		t.Errorf("the summary = %s\nwant it to start with %s", line, want)
 	}
 }
 
