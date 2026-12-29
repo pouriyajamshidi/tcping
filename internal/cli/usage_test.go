@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"flag"
 	"strings"
 	"testing"
 )
@@ -37,6 +38,23 @@ func TestHelpListsEveryFlag(t *testing.T) {
 	for name := range registered {
 		if !listed[name] {
 			t.Errorf("-%s is missing from helpSections in usage.go", name)
+		}
+	}
+}
+
+// The defaults are written into the descriptions by hand, so they have to
+// follow when one changes. A default of 0 means that the flag does nothing.
+func TestHelpShowsTheDefaults(t *testing.T) {
+	useTestFlagSet(t)
+
+	for name := range flagsRequiringValue() {
+		f := flag.Lookup(name)
+		if f.DefValue == "" || f.DefValue == "0" {
+			continue
+		}
+
+		if want := "Default: " + f.DefValue; !strings.Contains(f.Usage, want) {
+			t.Errorf("-%s does not say %q:\n%s", name, want, f.Usage)
 		}
 	}
 }

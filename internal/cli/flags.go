@@ -156,250 +156,221 @@ type flags struct {
 func registerFlags() *flags {
 	var f flags
 
-	flag.BoolVar(&f.useIPv4, "4", false, "Only use IPv4 to initiate probes.")
+	flag.BoolVar(&f.useIPv4, "4", false, "Only use IPv4.")
 
-	flag.BoolVar(&f.useIPv6, "6", false, "Only use IPv6 to initiate probes.")
+	flag.BoolVar(&f.useIPv6, "6", false, "Only use IPv6.")
 
 	flag.UintVar(&f.probesBeforeQuit,
 		"c",
 		0,
-		`Stop after <n> probes, regardless of the result.
-		By default, no limit will be applied.`)
+		"Stop after <n> probes. No limit by default.")
 
 	flag.Float64Var(&f.intervalBetweenProbes,
 		"i",
 		1,
-		`Interval between probes.
-		Real number allowed with dot as a decimal separator.
-		The default value is one second`)
+		`Time between probes. Decimals like 0.5 work.
+		Default: 1`)
 
 	flag.Float64Var(&f.timeout,
 		"t",
 		1,
-		`Time to wait for a response in seconds.
-		Real number allowed.
-		0 means infinite timeout.
-		The default is 1 second, or 3 seconds for an http(s):// target.`)
+		`Time to wait for a response. 0 means no limit.
+		Default: 1, or 3 for an http(s):// target`)
 
 	flag.BoolVar(&f.showTimestamp,
 		"D",
 		false,
-		"Show a timestamp for each probe in the output.")
+		"Show a timestamp for each probe.")
 
 	flag.UintVar(&f.retryHostnameResolveAfterNFailures,
 		"r",
 		0,
-		`Retry resolving target's hostname after <n> number of failed probes.
-		e.g. -r 10 to retry after 10 failed probes.`)
+		`Look the hostname up again after <n> failed
+		probes in a row. Not with --proxy.`)
 
 	flag.BoolVar(&f.resolveEveryProbe,
 		"resolve-every-probe",
 		false,
-		`Resolve the target's hostname before every single probe instead of
-		only at startup (and after failures, if -r is set). Has no effect
-		when the target is already an IP address. Takes precedence over -r.`)
+		`Look the hostname up before every probe.
+		Overrides -r. Not with --proxy.`)
 
 	flag.StringVar(&f.customDNSServer,
 		"dns-server",
 		"",
-		`Custom DNS server IP to use. Defaults to the system-wide server.
-		IP and port combination is allowed: 1.1.1.1:53
-		An IPv6 address needs brackets then: [2606:4700:4700::1111]:53`)
+		`DNS server to use instead of the system's, e.g.
+		1.1.1.1, 1.1.1.1:53 or [2606:4700:4700::1111]:53`)
 
 	flag.Float64Var(&f.dnsTimeout,
 		"dns-timeout",
 		dns.DefaultTimeout.Seconds(),
-		`Time to wait for a DNS response in seconds.
-		Real number allowed.
-		0 means infinite timeout.`)
+		`Time to wait for a DNS answer. 0 means no limit.
+		Default: 2`)
 
 	flag.StringVar(&f.interfaceName,
 		"I",
 		"",
-		"Use a specific interface name or IP address to initiate the probes.")
+		`Send the probes and the DNS lookups from this
+		network interface or IP address.`)
 
 	flag.BoolVar(&f.showSourceAddress,
 		"show-source-address",
 		false,
-		"Show source address and port used for probes.")
+		"Show the source address and port of each probe.")
 
 	flag.BoolVar(&f.showFailuresOnly,
 		"failures-only",
 		false,
-		"Show only the failed probes.")
+		`Show only the failed probes. The statistics
+		still count all of them.`)
 
 	flag.BoolVar(&f.omitStatistics,
 		"no-stats",
 		false,
-		`Do not show the statistics at program exit. Only applicable to terminal output.
-		Pressing enter still shows the statistics.`)
+		`Do not show the statistics at the end. Pressing
+		Enter still shows them.`)
 
 	flag.BoolVar(&f.verbose,
 		"v",
 		false,
-		`Show all the details an HTTP(S) probe collects: the HTTP version,
-		the TLS version and cipher, the certificate expiry and the
-		connect/TLS/first-byte timings, plus the download time and size
-		with -full-page. For a UDP target, shows the number of
-		the probe and whether the reply carried it back, so a lost probe can
-		be told apart from the rest. No effect on other targets.`)
+		`Show more about each probe. For HTTP(S): version,
+		TLS, certificate and timings. For UDP: the probe
+		number. Nothing more for TCP.`)
 
 	flag.BoolVar(&f.skipTLSVerify,
 		"insecure",
 		false,
-		`Do not check the server certificate when probing an https:// target,
-		nor the certificate of an https:// proxy. Useful for self-signed or
-		expired certificates.`)
+		`Do not check the certificate of an https://
+		target or proxy, e.g. when it is self-signed.`)
 
 	flag.BoolVar(&f.fullPage,
 		"full-page",
 		false,
-		`Download the whole page of an http(s):// target, so the time covers
-		the full download and not only the server's answer. The images,
-		scripts and other files the page links to are not fetched. A big
-		page may need a longer -t.`)
+		`Time the download of the whole page, not only the
+		first answer. A big page may need a longer -t.`)
 
 	flag.StringVar(&f.proxy,
 		"proxy",
 		"",
 		`Send TCP and HTTP(S) probes through a proxy, e.g.
-		http://proxy.example.com:3128 or socks5://127.0.0.1:1080. The
-		http://, https://, socks5:// and socks5h:// schemes work. A login
-		goes in the URL, e.g. socks5://user:password@127.0.0.1:1080. The
-		proxy connects to the target's hostname on its own. The HTTPS_PROXY,
-		HTTP_PROXY and NO_PROXY environment variables are not used.`)
+		socks5://user:password@127.0.0.1:1080. Works with
+		http://, https://, socks5:// and socks5h://.`)
 
 	flag.BoolVar(&f.udpServer,
 		"udp-server",
 		false,
-		`Do not probe. Listen on the given host and port and echo every UDP
-		datagram back to its sender, so a UDP probe pointed at this machine
-		gets a reply and can tell that its packet arrived.`)
+		`Send every UDP packet back, so that udp:// probes
+		to this machine get a reply.`)
 
 	flag.BoolVar(&f.jsonServer,
 		"json-server",
 		false,
-		`Do not probe. Listen on the given host and port and print every JSON
-		event posted to it, so a tcping using -json-url elsewhere has
-		somewhere to send its run.`)
+		`Print the JSON events that another tcping sends
+		here with --json-url.`)
 
-	flag.BoolVar(&f.noColor, "no-color", false, "Do not colorize output.")
+	flag.BoolVar(&f.noColor, "no-color", false, "Do not color the output.")
 
 	flag.BoolVar(&f.outputJSON,
 		"j",
 		false,
-		"Output in JSON format.")
+		"Print the results as JSON.")
 
 	flag.BoolVar(&f.prettyJSON,
 		"pretty",
 		false,
-		`Prettify the JSON output.
-		No effect without the '-j' or '-json-url' flag.`)
+		"Indent the JSON. Needs -j or --json-url.")
 
 	flag.StringVar(&f.jsonURL,
 		"json-url",
 		"",
-		`Send the JSON output to an HTTP server instead of printing it,
-		one POST per event, e.g. http://localhost:8000/tcping
-		Turns on JSON output on its own, so '-j' is not needed.`)
+		`Send each JSON event to an HTTP server instead of
+		printing it. Works without -j.`)
 
 	flag.StringVar(&f.CSVPath,
 		"csv",
 		"",
-		`Path and file name to store the output in a CSV file.
-		The stats will be automatically saved with the same name and '_stats' suffix.`)
+		`Save the probes to a CSV file, and the statistics
+		to a second one ending in _stats. Both names get
+		the date and time added.`)
 
 	flag.BoolVar(&f.csvNoTimestamp,
 		"csv-no-timestamp",
 		false,
-		`Use the CSV filename given via -csv as it is, without a date/time
-		suffix. Repeated runs will then overwrite the same file instead of
-		creating a new one.`)
+		`Do not add the date and time to the --csv names.
+		The next run then overwrites the files.`)
 
 	flag.StringVar(&f.otlpURL,
 		"otlp",
 		"",
-		`Send the results to an OTLP HTTP endpoint, such as Grafana Alloy or
-		the OpenTelemetry Collector, as metrics instead of printing them,
-		e.g. http://localhost:4318`)
+		`Send metrics to an OTLP HTTP endpoint, e.g.
+		http://localhost:4318`)
 
 	flag.StringVar(&f.otlpHeader,
 		"otlp-header",
 		"",
-		`Extra HTTP header to send to the -otlp endpoint, as "Name: value",
-		e.g. "Authorization: Bearer <token>". Most hosted backends need one.
-		Can also be given in the OTLP_HEADER environment variable, which
-		keeps it out of the shell history.`)
+		`HTTP header to send along, e.g.
+		"Authorization: Bearer <token>". Can be set in
+		OTLP_HEADER, to stay out of the shell history.`)
 
 	flag.StringVar(&f.influxDBURL,
 		"influxdb",
 		"",
-		`Send the results to an InfluxDB v2 or v3 server as metrics instead
-		of printing them, e.g. http://localhost:8086`)
+		`Send metrics to an InfluxDB v2 or v3 server, e.g.
+		http://localhost:8086`)
 
 	flag.StringVar(&f.influxDBOrg,
 		"influxdb-org",
 		"",
-		`InfluxDB organization to write to. Required with the -influxdb flag.`)
+		"Organization to write to. Needed by --influxdb.")
 
 	flag.StringVar(&f.influxDBBucket,
 		"influxdb-bucket",
 		"",
-		`InfluxDB bucket to write to. Required with the -influxdb flag.`)
+		"Bucket to write to. Needed by --influxdb.")
 
 	flag.StringVar(&f.influxDBToken,
 		"influxdb-token",
 		"",
-		`InfluxDB API token. Required with the -influxdb flag.
-		Can also be given in the INFLUXDB_TOKEN environment variable, which
-		keeps it out of the shell history.`)
+		`API token. Needed by --influxdb. Can be set in
+		INFLUXDB_TOKEN, to stay out of the shell history.`)
 
 	flag.Float64Var(&f.statsInterval,
 		"stats-interval",
 		10,
-		`How often to send the statistics to OTLP or InfluxDB, in seconds.
-		They are sent along with the next probe, so a longer probe interval
-		delays them. No effect without the -otlp or -influxdb flag.`)
+		"How often to send the statistics. Default: 10")
 
 	flag.Float64Var(&f.sendInterval,
 		"send-interval",
 		5,
-		`How often to send the results to OTLP or InfluxDB, in seconds.
-		Everything since the last send goes out together. No effect without
-		the -otlp or -influxdb flag.`)
+		"How often to send the results. Default: 5")
 
 	flag.IntVar(&f.maxUnsent,
 		"max-unsent",
 		10_000,
-		`How many results to keep while the server they are sent to is down.
-		Past that the oldest are dropped. A probe is about one result, or 4
-		and more with -otlp. Each 10,000 take about 5 MB of memory. Raise it
-		with a long -send-interval, since everything between two sends has to
-		fit. No effect without the -json-url, -otlp or -influxdb flag.`)
+		`How many results to keep while the server is down.
+		The oldest are dropped first. Default: 10000`)
 
 	flag.StringVar(&f.sourceLabel,
 		"source-label",
 		"",
-		`Name this machine in the JSON events and in the metrics sent to
-		OTLP or InfluxDB, so that several machines probing the same target
-		can be told apart. Results that are sent elsewhere carry the
-		machine's hostname when this is not given. No effect without the
-		-j, -json-url, -otlp or -influxdb flag.`)
+		`Name of this machine in the results, to tell
+		several apart. Also works with -j.
+		Default: the hostname, or none with only -j`)
 
 	flag.StringVar(&f.SQLitePath,
 		"sqlite",
 		"",
-		"Path and file name to store the output in a sqlite3 database.")
+		`Save the results to an sqlite3 database.
+		Not available on Windows.`)
 
-	flag.BoolVar(&f.showVer, "version", false, "Show version and exit.")
+	flag.BoolVar(&f.showVer, "version", false, "Show the version and exit.")
 
 	flag.BoolVar(&f.checkUpdates, "u", false, "Check for updates and exit.")
 
 	flag.StringVar(&f.completionsShell,
 		"completions",
 		"",
-		`Print the completion script for a shell and exit.
-		One of bash, zsh, fish or powershell.`)
+		`Print the completion script for bash, zsh, fish or
+		powershell and exit.`)
 
 	return &f
 }
