@@ -41,10 +41,11 @@ func printUsage(w io.Writer) {
 	})
 }
 
-// usage is what a wrong command line gets, so it goes to stderr like the
-// other errors and ends the program with a failure.
+// usage is what a wrong command line gets. It goes to stderr like the other
+// errors and ends the program with a failure. The whole help would push the
+// error above it off the screen, so this only says where to find it.
 func usage() {
-	printUsage(os.Stderr)
+	fmt.Fprintln(os.Stderr, "Run tcping -h for help")
 	os.Exit(1)
 }
 

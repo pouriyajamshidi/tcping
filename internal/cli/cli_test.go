@@ -186,14 +186,18 @@ func TestProcessUserInputRejectsBadTargets(t *testing.T) {
 	}
 }
 
+// A mistake is answered with what is wrong and nothing more than a pointer to
+// the help, so the error stays on the screen.
 func TestProcessUserInputRejectsBadFlags(t *testing.T) {
 	tests := []struct {
 		args string
 		want string
 	}{
-		{args: "-c -4 example.com 443", want: "-c option requires a value"},
-		{args: "-t -1 example.com 443", want: "timeout should be 0 or more seconds"},
-		{args: "-4 -6 example.com 443", want: "only one IP version can be specified"},
+		{args: "-c -4 example.com 443", want: "-c option requires a value\nRun tcping -h for help\n"},
+		{args: "--nope example.com 443", want: "flag provided but not defined: -nope\nRun tcping -h for help\n"},
+		{args: "example.com", want: "At least the host and port or host:port format must be specified\nRun tcping -h for help\n"},
+		{args: "-t -1 example.com 443", want: "timeout should be 0 or more seconds\n"},
+		{args: "-4 -6 example.com 443", want: "only one IP version can be specified\n"},
 	}
 
 	if args := os.Getenv(subprocessCase); args != "" {
@@ -209,8 +213,8 @@ func TestProcessUserInputRejectsBadFlags(t *testing.T) {
 				t.Errorf("exited with %d, want 1. Output:\n%s%s", code, out, errOut)
 			}
 
-			if !strings.Contains(errOut, tt.want) {
-				t.Errorf("stderr = %q, want substring %q", errOut, tt.want)
+			if errOut != tt.want {
+				t.Errorf("stderr = %q, want %q", errOut, tt.want)
 			}
 
 			if out != "" {
