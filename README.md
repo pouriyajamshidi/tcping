@@ -410,15 +410,6 @@ Each machine identifies itself with the `source` label (defaults to its hostname
 
 Flags can go before or after the target, with one or two dashes (`-c 5` and `--c 5` are the same). Run `tcping -h` for the full help text.
 
-### General
-
-| Flag                    | Default | Description                                        |
-| ----------------------- | ------- | -------------------------------------------------- |
-| `-h`                    |         | Show help and exit                                 |
-| `--version`             |         | Show version and exit                              |
-| `-u`                    |         | Check for updates and exit                         |
-| `--completions <shell>` |         | Print completions (`bash`, `zsh`, `fish`, `powershell`) |
-
 ### Probing
 
 | Flag            | Default          | Description                                                           |
@@ -443,16 +434,23 @@ Flags can go before or after the target, with one or two dashes (`-c 5` and `--c
 | `--dns-server <IP>`       | system  | Custom DNS server (`IP`, `IP:port` or `[IPv6]:port`)        |
 | `--dns-timeout <seconds>` | `2`     | DNS lookup timeout (`0` for infinite)                       |
 
+### HTTP(S)
+
+| Flag           | Default | Description                                                        |
+| -------------- | ------- | ------------------------------------------------------------------ |
+| `--insecure`   |         | Skip TLS certificate checks for `https://` targets and proxies     |
+| `--full-page`  |         | Download the full HTTP(S) response body (linked assets not fetched)|
+
 ### Terminal output
 
 | Flag                    | Default | Description                                                          |
 | ----------------------- | ------- | -------------------------------------------------------------------- |
+| `-v`                    |         | Show extra details for HTTP(S) (TLS, timings) and UDP (probe number) |
 | `-D`                    |         | Show a timestamp on each probe                                       |
-| `--no-color`            |         | Disable colored output                                               |
 | `--show-source-address` |         | Show the source IP and port used for each probe                      |
 | `--failures-only`       |         | Print only failed probes (successes are still counted)               |
 | `--no-stats`            |         | Skip summary stats on exit (`Enter` still shows them)                |
-| `-v`                    |         | Show extra details for HTTP(S) (TLS, timings) and UDP (probe number) |
+| `--no-color`            |         | Disable colored output                                               |
 
 ### File and JSON output
 
@@ -461,7 +459,6 @@ Flags can go before or after the target, with one or two dashes (`-c 5` and `--c
 | `-j`                 |         | Output as JSON                                              |
 | `--pretty`           |         | Pretty-print JSON (requires `-j` or `--json-url`)           |
 | `--json-url <URL>`   |         | `POST` each JSON event to an HTTP server                    |
-| `--json-server`      |         | Listen and print incoming `--json-url` events (no probing)  |
 | `--csv <file>`       |         | Save probes to CSV (stats get a `_stats` suffix)            |
 | `--csv-no-timestamp` |         | Omit date/time suffix from `--csv` filename                 |
 | `--sqlite <file>`    |         | Save output to a sqlite3 database (not available on Windows)|
@@ -481,13 +478,21 @@ Flags can go before or after the target, with one or two dashes (`-c 5` and `--c
 | `--max-unsent <n>`           | `10000`  | Max buffered results when the remote server is down (`--json-url`/OTLP/Influx)|
 | `--source-label <name>`      | hostname | Machine name attached to JSON events and remote metrics                       |
 
-### HTTP(S) and UDP
+### Listening
 
-| Flag           | Default | Description                                                        |
-| -------------- | ------- | ------------------------------------------------------------------ |
-| `--insecure`   |         | Skip TLS certificate checks for `https://` targets and proxies     |
-| `--full-page`  |         | Download the full HTTP(S) response body (linked assets not fetched)|
-| `--udp-server` |         | Listen and echo UDP datagrams back (no probing)                    |
+| Flag            | Default | Description                                                |
+| --------------- | ------- | ---------------------------------------------------------- |
+| `--udp-server`  |         | Listen and echo UDP datagrams back (no probing)            |
+| `--json-server` |         | Listen and print incoming `--json-url` events (no probing) |
+
+### General
+
+| Flag                    | Default | Description                                        |
+| ----------------------- | ------- | -------------------------------------------------- |
+| `-h`                    |         | Show help and exit                                 |
+| `--version`             |         | Show version and exit                              |
+| `-u`                    |         | Check for updates and exit                         |
+| `--completions <shell>` |         | Print completions (`bash`, `zsh`, `fish`, `powershell`) |
 
 ---
 

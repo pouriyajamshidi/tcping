@@ -410,15 +410,6 @@ Cada máquina se identifica con la etiqueta `source` (por defecto su nombre de h
 
 Las opciones pueden ir antes o después del destino, con uno o dos guiones (`-c 5` y `--c 5` son lo mismo). Ejecuta `tcping -h` para ver el texto de ayuda completo.
 
-### General
-
-| Opción                  | Por defecto | Descripción                                                      |
-| ----------------------- | ----------- | ---------------------------------------------------------------- |
-| `-h`                    |             | Mostrar la ayuda y salir                                         |
-| `--version`             |             | Mostrar la versión y salir                                       |
-| `-u`                    |             | Buscar actualizaciones y salir                                   |
-| `--completions <shell>` |             | Imprimir el autocompletado (`bash`, `zsh`, `fish`, `powershell`) |
-
 ### Sondeo
 
 | Opción          | Por defecto      | Descripción                                                              |
@@ -443,16 +434,23 @@ Las opciones pueden ir antes o después del destino, con uno o dos guiones (`-c 
 | `--dns-server <IP>`       | el del sistema | Servidor DNS propio (`IP`, `IP:port` o `[IPv6]:port`)                        |
 | `--dns-timeout <seconds>` | `2`            | Tiempo de espera de la consulta DNS (`0` para infinito)                      |
 
+### HTTP(S)
+
+| Opción         | Por defecto | Descripción                                                                               |
+| -------------- | ----------- | ----------------------------------------------------------------------------------------- |
+| `--insecure`   |             | Omitir la comprobación del certificado TLS en destinos y proxies `https://`               |
+| `--full-page`  |             | Descargar todo el cuerpo de la respuesta HTTP(S) (los archivos enlazados no se descargan) |
+
 ### Salida en el terminal
 
 | Opción                  | Por defecto | Descripción                                                              |
 | ----------------------- | ----------- | ------------------------------------------------------------------------ |
+| `-v`                    |             | Mostrar más detalles de HTTP(S) (TLS, tiempos) y UDP (número del sondeo) |
 | `-D`                    |             | Mostrar una marca de tiempo en cada sondeo                               |
-| `--no-color`            |             | Desactivar la salida en color                                            |
 | `--show-source-address` |             | Mostrar la IP y el puerto de origen usados en cada sondeo                |
 | `--failures-only`       |             | Mostrar solo los sondeos fallidos (los correctos se siguen contando)     |
 | `--no-stats`            |             | No mostrar las estadísticas al salir (`Enter` las sigue mostrando)       |
-| `-v`                    |             | Mostrar más detalles de HTTP(S) (TLS, tiempos) y UDP (número del sondeo) |
+| `--no-color`            |             | Desactivar la salida en color                                            |
 
 ### Salida a archivo y JSON
 
@@ -461,7 +459,6 @@ Las opciones pueden ir antes o después del destino, con uno o dos guiones (`-c 
 | `-j`                 |             | Salida en JSON                                                            |
 | `--pretty`           |             | Dar formato legible al JSON (necesita `-j` o `--json-url`)                |
 | `--json-url <URL>`   |             | Enviar cada evento JSON con `POST` a un servidor HTTP                     |
-| `--json-server`      |             | Escuchar e imprimir los eventos de `--json-url` que llegan (no sondea)    |
 | `--csv <file>`       |             | Guardar los sondeos en CSV (las estadísticas llevan el sufijo `_stats`)   |
 | `--csv-no-timestamp` |             | Omitir el sufijo de fecha y hora en el nombre de archivo de `--csv`       |
 | `--sqlite <file>`    |             | Guardar la salida en una base de datos sqlite3 (no disponible en Windows) |
@@ -481,13 +478,21 @@ Las opciones pueden ir antes o después del destino, con uno o dos guiones (`-c 
 | `--max-unsent <n>`           | `10000`        | Máximo de resultados guardados cuando el servidor remoto está caído (`--json-url`/OTLP/Influx) |
 | `--source-label <name>`      | nombre de host | Nombre de la máquina que llevan los eventos JSON y las métricas enviadas                       |
 
-### HTTP(S) y UDP
+### Escucha
 
-| Opción         | Por defecto | Descripción                                                                               |
-| -------------- | ----------- | ----------------------------------------------------------------------------------------- |
-| `--insecure`   |             | Omitir la comprobación del certificado TLS en destinos y proxies `https://`               |
-| `--full-page`  |             | Descargar todo el cuerpo de la respuesta HTTP(S) (los archivos enlazados no se descargan) |
-| `--udp-server` |             | Escuchar y devolver los datagramas UDP (no sondea)                                        |
+| Opción          | Por defecto | Descripción                                                            |
+| --------------- | ----------- | ---------------------------------------------------------------------- |
+| `--udp-server`  |             | Escuchar y devolver los datagramas UDP (no sondea)                     |
+| `--json-server` |             | Escuchar e imprimir los eventos de `--json-url` que llegan (no sondea) |
+
+### General
+
+| Opción                  | Por defecto | Descripción                                                      |
+| ----------------------- | ----------- | ---------------------------------------------------------------- |
+| `-h`                    |             | Mostrar la ayuda y salir                                         |
+| `--version`             |             | Mostrar la versión y salir                                       |
+| `-u`                    |             | Buscar actualizaciones y salir                                   |
+| `--completions <shell>` |             | Imprimir el autocompletado (`bash`, `zsh`, `fish`, `powershell`) |
 
 ---
 

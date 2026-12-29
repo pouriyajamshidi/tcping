@@ -410,15 +410,6 @@ Elke computer geeft zichzelf een naam met het label `source` (standaard zijn hos
 
 Flags kunnen voor of na het doel staan, met één of twee streepjes (`-c 5` en `--c 5` zijn hetzelfde). Draai `tcping -h` voor de volledige helptekst.
 
-### Algemeen
-
-| Flag                    | Standaard | Beschrijving                                                  |
-| ----------------------- | --------- | ------------------------------------------------------------- |
-| `-h`                    |           | De hulptekst tonen en afsluiten                               |
-| `--version`             |           | De versie tonen en afsluiten                                  |
-| `-u`                    |           | Op updates controleren en afsluiten                           |
-| `--completions <shell>` |           | De aanvulling afdrukken (`bash`, `zsh`, `fish`, `powershell`) |
-
 ### Testen
 
 | Flag            | Standaard        | Beschrijving                                                         |
@@ -443,16 +434,23 @@ Flags kunnen voor of na het doel staan, met één of twee streepjes (`-c 5` en `
 | `--dns-server <IP>`       | van het systeem | Eigen DNS-server (`IP`, `IP:port` of `[IPv6]:port`)      |
 | `--dns-timeout <seconds>` | `2`             | Timeout voor het opzoeken in DNS (`0` voor oneindig)     |
 
+### HTTP(S)
+
+| Flag           | Standaard | Beschrijving                                                                            |
+| -------------- | --------- | --------------------------------------------------------------------------------------- |
+| `--insecure`   |           | TLS-certificaatcontrole overslaan voor `https://`-doelen en -proxy's                    |
+| `--full-page`  |           | De volledige HTTP(S)-antwoordbody downloaden (gelinkte bestanden worden niet opgehaald) |
+
 ### Terminaluitvoer
 
 | Flag                    | Standaard | Beschrijving                                                                |
 | ----------------------- | --------- | --------------------------------------------------------------------------- |
+| `-v`                    |           | Extra details tonen voor HTTP(S) (TLS, tijden) en UDP (nummer van de probe) |
 | `-D`                    |           | Een tijdstempel tonen bij elke probe                                        |
-| `--no-color`            |           | Gekleurde uitvoer uitzetten                                                 |
 | `--show-source-address` |           | Het bron-IP-adres en de poort van elke probe tonen                          |
 | `--failures-only`       |           | Alleen mislukte probes tonen (geslaagde worden nog steeds geteld)           |
 | `--no-stats`            |           | Statistieken bij het afsluiten overslaan (`Enter` toont ze nog steeds)      |
-| `-v`                    |           | Extra details tonen voor HTTP(S) (TLS, tijden) en UDP (nummer van de probe) |
+| `--no-color`            |           | Gekleurde uitvoer uitzetten                                                 |
 
 ### Bestands- en JSON-uitvoer
 
@@ -461,7 +459,6 @@ Flags kunnen voor of na het doel staan, met één of twee streepjes (`-c 5` en `
 | `-j`                 |           | Uitvoer als JSON                                                             |
 | `--pretty`           |           | JSON netter opmaken (vereist `-j` of `--json-url`)                           |
 | `--json-url <URL>`   |           | Elke JSON-gebeurtenis met een `POST` naar een HTTP-server sturen             |
-| `--json-server`      |           | Luisteren en binnenkomende `--json-url`-gebeurtenissen afdrukken (test niet) |
 | `--csv <file>`       |           | Probes opslaan als CSV (de statistieken krijgen het achtervoegsel `_stats`)  |
 | `--csv-no-timestamp` |           | Datum-/tijdachtervoegsel weglaten uit de bestandsnaam van `--csv`            |
 | `--sqlite <file>`    |           | Uitvoer opslaan in een sqlite3-database (niet beschikbaar op Windows)        |
@@ -481,13 +478,21 @@ Flags kunnen voor of na het doel staan, met één of twee streepjes (`-c 5` en `
 | `--max-unsent <n>`           | `10000`   | Maximaal aantal bewaarde resultaten als de externe server uit staat (`--json-url`/OTLP/Influx) |
 | `--source-label <name>`      | hostnaam  | Computernaam in JSON-gebeurtenissen en verstuurde metrics                                      |
 
-### HTTP(S) en UDP
+### Luisteren
 
-| Flag           | Standaard | Beschrijving                                                                            |
-| -------------- | --------- | --------------------------------------------------------------------------------------- |
-| `--insecure`   |           | TLS-certificaatcontrole overslaan voor `https://`-doelen en -proxy's                    |
-| `--full-page`  |           | De volledige HTTP(S)-antwoordbody downloaden (gelinkte bestanden worden niet opgehaald) |
-| `--udp-server` |           | Luisteren en UDP-datagrammen terugsturen (test niet)                                    |
+| Flag            | Standaard | Beschrijving                                                                 |
+| --------------- | --------- | ---------------------------------------------------------------------------- |
+| `--udp-server`  |           | Luisteren en UDP-datagrammen terugsturen (test niet)                         |
+| `--json-server` |           | Luisteren en binnenkomende `--json-url`-gebeurtenissen afdrukken (test niet) |
+
+### Algemeen
+
+| Flag                    | Standaard | Beschrijving                                                  |
+| ----------------------- | --------- | ------------------------------------------------------------- |
+| `-h`                    |           | De hulptekst tonen en afsluiten                               |
+| `--version`             |           | De versie tonen en afsluiten                                  |
+| `-u`                    |           | Op updates controleren en afsluiten                           |
+| `--completions <shell>` |           | De aanvulling afdrukken (`bash`, `zsh`, `fish`, `powershell`) |
 
 ---
 

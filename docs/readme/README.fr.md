@@ -410,15 +410,6 @@ Chaque machine s'identifie avec l'étiquette `source` (par défaut son nom d'hô
 
 Les options peuvent être placées avant ou après la cible, avec un ou deux tirets (`-c 5` et `--c 5` sont identiques). Lancez `tcping -h` pour le texte d'aide complet.
 
-### Général
-
-| Option                  | Par défaut | Description                                                    |
-| ----------------------- | ---------- | -------------------------------------------------------------- |
-| `-h`                    |            | Afficher l'aide et quitter                                     |
-| `--version`             |            | Afficher la version et quitter                                 |
-| `-u`                    |            | Vérifier les mises à jour et quitter                           |
-| `--completions <shell>` |            | Afficher les complétions (`bash`, `zsh`, `fish`, `powershell`) |
-
 ### Sondes
 
 | Option          | Par défaut       | Description                                                             |
@@ -443,16 +434,23 @@ Les options peuvent être placées avant ou après la cible, avec un ou deux tir
 | `--dns-server <IP>`       | du système | Serveur DNS personnalisé (`IP`, `IP:port` ou `[IPv6]:port`)        |
 | `--dns-timeout <seconds>` | `2`        | Délai d'attente de la résolution DNS (`0` pour infini)             |
 
+### HTTP(S)
+
+| Option         | Par défaut | Description                                                                               |
+| -------------- | ---------- | ----------------------------------------------------------------------------------------- |
+| `--insecure`   |            | Ignorer la vérification du certificat TLS pour les cibles et proxys `https://`            |
+| `--full-page`  |            | Télécharger tout le corps de la réponse HTTP(S) (les fichiers liés ne sont pas récupérés) |
+
 ### Sortie du terminal
 
 | Option                  | Par défaut | Description                                                                    |
 | ----------------------- | ---------- | ------------------------------------------------------------------------------ |
+| `-v`                    |            | Afficher plus de détails pour HTTP(S) (TLS, temps) et UDP (numéro de la sonde) |
 | `-D`                    |            | Afficher un horodatage pour chaque sonde                                       |
-| `--no-color`            |            | Désactiver la sortie en couleur                                                |
 | `--show-source-address` |            | Afficher l'IP source et le port utilisés pour chaque sonde                     |
 | `--failures-only`       |            | N'afficher que les sondes échouées (les réussies sont toujours comptées)       |
 | `--no-stats`            |            | Ne pas afficher les statistiques en quittant (`Entrée` les affiche toujours)   |
-| `-v`                    |            | Afficher plus de détails pour HTTP(S) (TLS, temps) et UDP (numéro de la sonde) |
+| `--no-color`            |            | Désactiver la sortie en couleur                                                |
 
 ### Sortie fichier et JSON
 
@@ -461,7 +459,6 @@ Les options peuvent être placées avant ou après la cible, avec un ou deux tir
 | `-j`                 |            | Sortie au format JSON                                                              |
 | `--pretty`           |            | Embellir le JSON (demande `-j` ou `--json-url`)                                    |
 | `--json-url <URL>`   |            | Envoyer chaque événement JSON en `POST` à un serveur HTTP                          |
-| `--json-server`      |            | Écouter et afficher les événements `--json-url` reçus (ne sonde pas)               |
 | `--csv <file>`       |            | Enregistrer les sondes en CSV (les statistiques prennent le suffixe `_stats`)      |
 | `--csv-no-timestamp` |            | Omettre le suffixe de date/heure du nom de fichier de `--csv`                      |
 | `--sqlite <file>`    |            | Enregistrer la sortie dans une base de données sqlite3 (indisponible sous Windows) |
@@ -481,13 +478,21 @@ Les options peuvent être placées avant ou après la cible, avec un ou deux tir
 | `--max-unsent <n>`           | `10000`    | Nombre maximal de résultats gardés quand le serveur distant est arrêté (`--json-url`/OTLP/Influx) |
 | `--source-label <name>`      | nom d'hôte | Nom de la machine joint aux événements JSON et aux métriques envoyées                             |
 
-### HTTP(S) et UDP
+### Écoute
 
-| Option         | Par défaut | Description                                                                               |
-| -------------- | ---------- | ----------------------------------------------------------------------------------------- |
-| `--insecure`   |            | Ignorer la vérification du certificat TLS pour les cibles et proxys `https://`            |
-| `--full-page`  |            | Télécharger tout le corps de la réponse HTTP(S) (les fichiers liés ne sont pas récupérés) |
-| `--udp-server` |            | Écouter et renvoyer les datagrammes UDP (ne sonde pas)                                    |
+| Option          | Par défaut | Description                                                          |
+| --------------- | ---------- | -------------------------------------------------------------------- |
+| `--udp-server`  |            | Écouter et renvoyer les datagrammes UDP (ne sonde pas)               |
+| `--json-server` |            | Écouter et afficher les événements `--json-url` reçus (ne sonde pas) |
+
+### Général
+
+| Option                  | Par défaut | Description                                                    |
+| ----------------------- | ---------- | -------------------------------------------------------------- |
+| `-h`                    |            | Afficher l'aide et quitter                                     |
+| `--version`             |            | Afficher la version et quitter                                 |
+| `-u`                    |            | Vérifier les mises à jour et quitter                           |
+| `--completions <shell>` |            | Afficher les complétions (`bash`, `zsh`, `fish`, `powershell`) |
 
 ---
 

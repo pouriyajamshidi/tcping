@@ -410,15 +410,6 @@ Jeder Rechner benennt sich mit dem Label `source` (standardmäßig sein Hostname
 
 Flags können vor oder nach dem Ziel stehen, mit einem oder zwei Bindestrichen (`-c 5` und `--c 5` sind dasselbe). `tcping -h` zeigt den vollständigen Hilfetext.
 
-### Allgemein
-
-| Flag                    | Standard | Beschreibung                                                     |
-| ----------------------- | -------- | ---------------------------------------------------------------- |
-| `-h`                    |          | Hilfe anzeigen und beenden                                       |
-| `--version`             |          | Version anzeigen und beenden                                     |
-| `-u`                    |          | Nach Updates suchen und beenden                                  |
-| `--completions <shell>` |          | Vervollständigung ausgeben (`bash`, `zsh`, `fish`, `powershell`) |
-
 ### Probes
 
 | Flag            | Standard         | Beschreibung                                                         |
@@ -443,16 +434,23 @@ Flags können vor oder nach dem Ziel stehen, mit einem oder zwei Bindestrichen (
 | `--dns-server <IP>`       | systemweit | Eigener DNS-Server (`IP`, `IP:port` oder `[IPv6]:port`)      |
 | `--dns-timeout <seconds>` | `2`        | Timeout der DNS-Abfrage (`0` für unendlich)                  |
 
+### HTTP(S)
+
+| Flag           | Standard | Beschreibung                                                                           |
+| -------------- | -------- | -------------------------------------------------------------------------------------- |
+| `--insecure`   |          | TLS-Zertifikatsprüfung für `https://`-Ziele und -Proxys überspringen                   |
+| `--full-page`  |          | Den ganzen HTTP(S)-Antwort-Body herunterladen (verlinkte Dateien werden nicht geladen) |
+
 ### Terminalausgabe
 
 | Flag                    | Standard | Beschreibung                                                                    |
 | ----------------------- | -------- | ------------------------------------------------------------------------------- |
+| `-v`                    |          | Zusätzliche Details für HTTP(S) (TLS, Zeiten) und UDP (Nummer der Probe) zeigen |
 | `-D`                    |          | Für jede Probe einen Zeitstempel zeigen                                         |
-| `--no-color`            |          | Farbige Ausgabe abschalten                                                      |
 | `--show-source-address` |          | Die für jede Probe verwendete Quell-IP und den Port zeigen                      |
 | `--failures-only`       |          | Nur fehlgeschlagene Probes ausgeben (erfolgreiche werden weiterhin gezählt)     |
 | `--no-stats`            |          | Statistik beim Beenden weglassen (`Enter` zeigt sie weiterhin)                  |
-| `-v`                    |          | Zusätzliche Details für HTTP(S) (TLS, Zeiten) und UDP (Nummer der Probe) zeigen |
+| `--no-color`            |          | Farbige Ausgabe abschalten                                                      |
 
 ### Datei- und JSON-Ausgabe
 
@@ -461,7 +459,6 @@ Flags können vor oder nach dem Ziel stehen, mit einem oder zwei Bindestrichen (
 | `-j`                 |          | Als JSON ausgeben                                                            |
 | `--pretty`           |          | JSON lesbar formatieren (braucht `-j` oder `--json-url`)                     |
 | `--json-url <URL>`   |          | Jedes JSON-Ereignis per `POST` an einen HTTP-Server senden                   |
-| `--json-server`      |          | Lauschen und eingehende `--json-url`-Ereignisse ausgeben (prüft nicht)       |
 | `--csv <file>`       |          | Probes als CSV speichern (die Statistik bekommt die Endung `_stats`)         |
 | `--csv-no-timestamp` |          | Datums-/Zeitsuffix im `--csv`-Dateinamen weglassen                           |
 | `--sqlite <file>`    |          | Ausgabe in einer sqlite3-Datenbank speichern (unter Windows nicht verfügbar) |
@@ -481,13 +478,21 @@ Flags können vor oder nach dem Ziel stehen, mit einem oder zwei Bindestrichen (
 | `--max-unsent <n>`           | `10000`  | Maximal gepufferte Ergebnisse, wenn der Zielserver ausgefallen ist (`--json-url`/OTLP/Influx) |
 | `--source-label <name>`      | Hostname | Rechnername in JSON-Ereignissen und gesendeten Metriken                                       |
 
-### HTTP(S) und UDP
+### Lauschen
 
-| Flag           | Standard | Beschreibung                                                                           |
-| -------------- | -------- | -------------------------------------------------------------------------------------- |
-| `--insecure`   |          | TLS-Zertifikatsprüfung für `https://`-Ziele und -Proxys überspringen                   |
-| `--full-page`  |          | Den ganzen HTTP(S)-Antwort-Body herunterladen (verlinkte Dateien werden nicht geladen) |
-| `--udp-server` |          | Lauschen und UDP-Datagramme zurückschicken (prüft nicht)                               |
+| Flag            | Standard | Beschreibung                                                           |
+| --------------- | -------- | ---------------------------------------------------------------------- |
+| `--udp-server`  |          | Lauschen und UDP-Datagramme zurückschicken (prüft nicht)               |
+| `--json-server` |          | Lauschen und eingehende `--json-url`-Ereignisse ausgeben (prüft nicht) |
+
+### Allgemein
+
+| Flag                    | Standard | Beschreibung                                                     |
+| ----------------------- | -------- | ---------------------------------------------------------------- |
+| `-h`                    |          | Hilfe anzeigen und beenden                                       |
+| `--version`             |          | Version anzeigen und beenden                                     |
+| `-u`                    |          | Nach Updates suchen und beenden                                  |
+| `--completions <shell>` |          | Vervollständigung ausgeben (`bash`, `zsh`, `fish`, `powershell`) |
 
 ---
 
