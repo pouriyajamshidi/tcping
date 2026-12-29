@@ -225,16 +225,22 @@ func TestCertHelpers(t *testing.T) {
 		t.Errorf("CertExpiryStr() = %q, want %q", got, want)
 	}
 
-	s.HTTP.CertExpiry = time.Now().Add(10*24*time.Hour + time.Hour)
-
-	if got := s.CertDaysRemaining(); got != 10 {
-		t.Errorf("CertDaysRemaining() = %d, want 10", got)
+	tests := []struct {
+		left time.Duration
+		want int
+	}{
+		{10*24*time.Hour + time.Hour, 10},
+		{5 * time.Hour, 0},
+		{-time.Hour, -1},
+		{-25 * time.Hour, -2},
 	}
 
-	s.HTTP.CertExpiry = time.Now().Add(-48 * time.Hour)
+	for _, tt := range tests {
+		s.HTTP.CertExpiry = time.Now().Add(tt.left)
 
-	if got := s.CertDaysRemaining(); got >= 0 {
-		t.Errorf("CertDaysRemaining() for an expired certificate = %d, want a negative number", got)
+		if got := s.CertDaysRemaining(); got != tt.want {
+			t.Errorf("CertDaysRemaining() with %v left = %d, want %d", tt.left, got, tt.want)
+		}
 	}
 }
 

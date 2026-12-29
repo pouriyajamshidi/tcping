@@ -305,12 +305,12 @@ func (s *Statistics) CertExpiryStr() string {
 }
 
 // CertDaysRemaining returns how many days are left on the server certificate.
-// It goes negative once the certificate has expired.
+// It is rounded down, so it goes negative as soon as the certificate expires.
 func (s *Statistics) CertDaysRemaining() int {
 	if s.HTTP.CertExpiry.IsZero() {
 		return 0
 	}
-	return int(time.Until(s.HTTP.CertExpiry).Hours() / 24)
+	return int(math.Floor(time.Until(s.HTTP.CertExpiry).Hours() / 24))
 }
 
 // TotalProbes is how many probes the run has sent, successful or not.

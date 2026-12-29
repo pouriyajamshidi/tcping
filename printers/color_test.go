@@ -196,6 +196,9 @@ func TestColorProbeHTTPDetails(t *testing.T) {
 		TimeToFirstByte: 20 * time.Millisecond,
 	}
 
+	expired := answer
+	expired.CertExpiry = time.Now().Add(-time.Hour)
+
 	plainAnswer := stats.HTTPInfo{
 		StatusCode:      200,
 		Status:          "200 OK",
@@ -228,6 +231,17 @@ func TestColorProbeHTTPDetails(t *testing.T) {
 				"    HTTP/2.0 200 OK\n" +
 				"    TLS 1.3 TLS_AES_128_GCM_SHA256\n" +
 				"    certificate expires " + answer.CertExpiry.Format("2006-01-02") + " (2 days)\n" +
+				"    connect=10.000 ms tls=5.000 ms ttfb=20.000 ms\n",
+		},
+		{
+			name:     "a certificate that expired an hour ago",
+			protocol: config.HTTPS,
+			http:     expired,
+			verbose:  true,
+			want: reply + "HTTPS_conn=2 status=200 time=3.500 ms\n" +
+				"    HTTP/2.0 200 OK\n" +
+				"    TLS 1.3 TLS_AES_128_GCM_SHA256\n" +
+				"    certificate expired " + expired.CertExpiry.Format("2006-01-02") + "\n" +
 				"    connect=10.000 ms tls=5.000 ms ttfb=20.000 ms\n",
 		},
 		{

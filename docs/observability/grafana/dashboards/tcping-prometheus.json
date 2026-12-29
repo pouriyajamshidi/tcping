@@ -1676,7 +1676,7 @@
             "graphMode": "area",
             "textMode": "auto"
           },
-          "description": "How long the certificate of each HTTPS target is still good for."
+          "description": "How long the certificate of each HTTPS target is still good for. A number below zero means it has expired."
         },
         {
           "id": 24,

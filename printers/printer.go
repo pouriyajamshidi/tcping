@@ -92,7 +92,11 @@ func httpProbeDetails(s *stats.Statistics, verbose bool) string {
 
 	if s.HTTP.TLSVersion != "" {
 		msg += fmt.Sprintf("    %s %s\n", s.HTTP.TLSVersion, s.HTTP.TLSCipherSuite)
-		msg += fmt.Sprintf("    certificate expires %s (%d days)\n", s.CertExpiryStr(), s.CertDaysRemaining())
+		if s.CertDaysRemaining() < 0 {
+			msg += fmt.Sprintf("    certificate expired %s\n", s.CertExpiryStr())
+		} else {
+			msg += fmt.Sprintf("    certificate expires %s (%d days)\n", s.CertExpiryStr(), s.CertDaysRemaining())
+		}
 	}
 
 	msg += fmt.Sprintf("    connect=%s ms", stats.FormatMs(s.HTTP.ConnectDuration))
