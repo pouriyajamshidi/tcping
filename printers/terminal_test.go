@@ -325,7 +325,7 @@ uptime:            3 seconds
 downtime:          1 second
 longest uptime:    2 seconds from 2026-12-25 16:00:00 to 2026-12-25 16:00:02
 longest downtime:  1 second from 2026-12-25 16:00:02 to 2026-12-25 16:00:03
-hostname:          retried 2 times, 3 lookups failed
+name resolution:   retried 2 times, 3 lookups failed
 IP changes:        2
   started with     93.184.216.34
   changed to       93.184.216.35 at 2026-12-25 16:00:02, lookup took 9.000 ms
@@ -383,7 +383,7 @@ func TestTerminalStatisticsSingleRetryAndFailedLookup(t *testing.T) {
 		NewTerminalPrinter(Config{}).PrintStatistics(s)
 	})
 
-	wantLines(t, out, "hostname:          retried 1 time, 1 lookup failed\n")
+	wantLines(t, out, "name resolution:   retried 1 time, 1 lookup failed\n")
 }
 
 // With --no-stats, exiting prints no summary at all.

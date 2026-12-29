@@ -201,7 +201,7 @@ func (p *TerminalPrinter) PrintStatistics(s *stats.Statistics) {
 			timeNoun = "times"
 		}
 
-		p.fprint(&msg, yellowCode, "hostname:          retried %d %s", s.RetriedHostnameLookups, timeNoun)
+		p.fprint(&msg, yellowCode, "name resolution:   retried %d %s", s.RetriedHostnameLookups, timeNoun)
 
 		if s.FailedHostnameLookups > 0 {
 			lookupNoun := "lookup"

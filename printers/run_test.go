@@ -184,7 +184,7 @@ uptime:            3 seconds
 downtime:          2 seconds
 longest uptime:    2 seconds from <time> to <time>
 longest downtime:  2 seconds from <time> to <time>
-hostname:          retried 0 times
+name resolution:   retried 0 times
 rtt:               2.100 min / 2.100 avg / 2.100 max / 0.000 stddev ms
 started:           <time>
 ended:             <time>
@@ -341,7 +341,7 @@ func TestRunTranscript_ThroughAProxy(t *testing.T) {
 	}
 
 	wantLines(t, out, "\n--- example.com TCPing statistics ---\n")
-	wantNoLines(t, out, "()", "resolve", "\nhostname:", "IP changes:", "user", "secret")
+	wantNoLines(t, out, "()", "resolve", "\nname resolution:", "IP changes:", "user", "secret")
 }
 
 // The JSON output is read by other programs, so the run has to come through
