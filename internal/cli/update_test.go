@@ -1,6 +1,10 @@
 package cli
 
-import "testing"
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
 
 func TestCompareVersions(t *testing.T) {
 	tests := []struct {
@@ -64,6 +68,76 @@ func TestCompareVersions(t *testing.T) {
 			got := compareVersions(tt.v1, tt.v2)
 			if got != tt.want {
 				t.Errorf("compareVersions(%q, %q) = %d, want %d", tt.v1, tt.v2, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestUpdateMessage(t *testing.T) {
+	tests := []struct {
+		name    string
+		status  int
+		body    string
+		want    string
+		wantErr bool
+	}{
+		{
+			name:   "a newer release is out",
+			status: http.StatusOK,
+			body:   `{"tag_name": "v3.1.0"}`,
+			want: "Found newer version: 3.1.0\n" +
+				"Please update TCPING from the URL below:\n" +
+				"https://github.com/pouriyajamshidi/tcping/releases/tag/v3.1.0\n",
+		},
+		{
+			name:   "this is the latest release",
+			status: http.StatusOK,
+			body:   `{"tag_name": "v3.0.0"}`,
+			want:   "You have the latest version: 3.0.0\n",
+		},
+		{
+			name:   "this is newer than the latest release",
+			status: http.StatusOK,
+			body:   `{"tag_name": "v2.7.1"}`,
+			want:   "Current version 3.0.0 is newer than the latest release 2.7.1\n",
+		},
+		{
+			// GitHub answers this when it was asked too often. The body is
+			// fine here, so only the status can give it away.
+			name:    "GitHub turns us away",
+			status:  http.StatusForbidden,
+			body:    `{"tag_name": "v3.0.0"}`,
+			wantErr: true,
+		},
+		{
+			name:    "the answer is not JSON",
+			status:  http.StatusOK,
+			body:    `<html>`,
+			wantErr: true,
+		},
+		{
+			name:    "the tag is not a version",
+			status:  http.StatusOK,
+			body:    `{"tag_name": "nightly"}`,
+			wantErr: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tt.status)
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			defer server.Close()
+
+			got, err := updateMessage(server.URL, "3.0.0")
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("updateMessage() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if got != tt.want {
+				t.Errorf("updateMessage() = %q, want %q", got, tt.want)
 			}
 		})
 	}

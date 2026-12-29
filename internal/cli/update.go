@@ -53,10 +53,22 @@ func compareVersions(current, latest string) int {
 func checkForUpdates() {
 	url := fmt.Sprintf("https://api.github.com/repos/%s/%s/releases/latest", owner, repo)
 
+	message, err := updateMessage(url, version.Current)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Failed to check for updates: %s\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Print(message)
+	os.Exit(0)
+}
+
+// updateMessage asks url for the latest release and says how the current
+// version compares to it.
+func updateMessage(url, current string) (string, error) {
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Could not create request: %s\n", err)
-		os.Exit(1)
+		return "", err
 	}
 
 	client := &http.Client{Timeout: 5 * time.Second}
@@ -66,14 +78,12 @@ func checkForUpdates() {
 
 	resp, err := client.Do(req)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Failed to check for updates: %s\n", err)
-		os.Exit(1)
+		return "", err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		fmt.Fprintf(os.Stderr, "Failed to check for updates: HTTP %d\n", resp.StatusCode)
-		os.Exit(1)
+		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
 
 	release := struct {
@@ -81,8 +91,7 @@ func checkForUpdates() {
 	}{}
 
 	if err := json.NewDecoder(resp.Body).Decode(&release); err != nil {
-		fmt.Fprintf(os.Stderr, "Failed to parse release info: %s\n", err)
-		os.Exit(1)
+		return "", fmt.Errorf("could not read the release info: %w", err)
 	}
 
 	reg := `^v?(\d+\.\d+\.\d+)$`
@@ -90,25 +99,23 @@ func checkForUpdates() {
 	re := regexp.MustCompile(reg)
 	m := re.FindStringSubmatch(latestTagName)
 	if len(m) == 0 {
-		fmt.Fprintf(os.Stderr, "Failed to check for updates. The version name does not match the rule: %s\n", latestTagName)
-		os.Exit(1)
+		return "", fmt.Errorf("the version name does not match the rule: %s", latestTagName)
 	}
 
 	latestVer := m[1]
 
-	comparison := compareVersions(version.Current, latestVer)
+	comparison := compareVersions(current, latestVer)
 
 	if comparison < 0 {
-		fmt.Printf("Found newer version: %s\n", latestVer)
-		fmt.Println("Please update TCPING from the URL below:")
-		fmt.Printf("https://github.com/%s/%s/releases/tag/%s\n",
-			owner, repo, latestTagName)
-	} else if comparison > 0 {
-		fmt.Printf("Current version %s is newer than the latest release %s\n",
-			version.Current, latestVer)
-	} else {
-		fmt.Printf("You have the latest version: %s\n", version.Current)
+		return fmt.Sprintf("Found newer version: %s\n"+
+			"Please update TCPING from the URL below:\n"+
+			"https://github.com/%s/%s/releases/tag/%s\n",
+			latestVer, owner, repo, latestTagName), nil
 	}
 
-	os.Exit(0)
+	if comparison > 0 {
+		return fmt.Sprintf("Current version %s is newer than the latest release %s\n", current, latestVer), nil
+	}
+
+	return fmt.Sprintf("You have the latest version: %s\n", current), nil
 }
