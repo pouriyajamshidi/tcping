@@ -10,6 +10,7 @@ import (
 
 	"github.com/pouriyajamshidi/tcping/v3/config"
 	"github.com/pouriyajamshidi/tcping/v3/dns"
+	"github.com/pouriyajamshidi/tcping/v3/internal/completions"
 	"github.com/pouriyajamshidi/tcping/v3/internal/version"
 	"github.com/pouriyajamshidi/tcping/v3/nic"
 )
@@ -226,6 +227,9 @@ func TestProcessUserInputRejectsBadFlags(t *testing.T) {
 		{args: "-t -1 example.com 443", want: "timeout should be between 0 and 86400 seconds (one day)\n"},
 		{args: "-t 10000000000 example.com 443", want: "timeout should be between 0 and 86400 seconds (one day)\n"},
 		{args: "-4 -6 example.com 443", want: "only one IP version can be specified\n"},
+		{args: "--proxy ftp://127.0.0.1 example.com 443", want: "unsupported proxy \"ftp://127.0.0.1\", use an http://, https://, socks5:// or socks5h:// URL\n"},
+		{args: "-I no-such-nic example.com 443", want: "interface no-such-nic was not found\n"},
+		{args: "--completions tcsh", want: "no completions for \"tcsh\", use bash, zsh, fish or powershell\n"},
 	}
 
 	if args := os.Getenv(subprocessCase); args != "" {
@@ -249,6 +253,128 @@ func TestProcessUserInputRejectsBadFlags(t *testing.T) {
 
 			if out != "" {
 				t.Errorf("wrote to stdout, want nothing there:\n%s", out)
+			}
+		})
+	}
+}
+
+// Nothing listens on this DNS server, so every lookup fails.
+const brokenDNS = "--dns-server 127.0.0.1:1 --dns-timeout 1 "
+
+// A name that cannot be looked up ends the run with the name that failed,
+// which through a proxy is the proxy's.
+func TestProcessUserInputFailedLookup(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		args string
+		want string
+	}{
+		{args: brokenDNS + "example.com 443", want: "Could not resolve example.com: "},
+		{args: brokenDNS + "--proxy http://proxy.example.com:3128 example.com 443", want: "could not resolve the proxy proxy.example.com: "},
+	}
+
+	if args := os.Getenv(subprocessCase); args != "" {
+		os.Args = append([]string{"tcping"}, strings.Fields(args)...)
+		ProcessUserInput()
+		t.Fatalf("ProcessUserInput returned instead of exiting for %q", args)
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.args, func(t *testing.T) {
+			t.Parallel()
+
+			out, errOut, code := runCase(t, "TestProcessUserInputFailedLookup", tt.args)
+			if code != 1 {
+				t.Errorf("exited with %d, want 1. Output:\n%s%s", code, out, errOut)
+			}
+
+			if !strings.HasPrefix(errOut, tt.want) {
+				t.Errorf("stderr = %q, want it to start with %q", errOut, tt.want)
+			}
+
+			if out != "" {
+				t.Errorf("wrote to stdout, want nothing there:\n%s", out)
+			}
+		})
+	}
+}
+
+// Through a proxy, the proxy looks the target up. The target may well be a
+// name only the proxy knows, so failing to look it up here must not matter.
+func TestProcessUserInputLeavesTheTargetLookupToTheProxy(t *testing.T) {
+	t.Parallel()
+
+	if args := os.Getenv(subprocessCase); args != "" {
+		os.Args = append([]string{"tcping"}, strings.Fields(args)...)
+		cfg, _ := ProcessUserInput()
+		fmt.Printf("Hostname=%s Proxy=%s ProxyAddr=%s\n", cfg.Hostname, cfg.Proxy, cfg.ProxyAddr)
+		os.Exit(0)
+	}
+
+	out, errOut, code := runCase(t, "TestProcessUserInputLeavesTheTargetLookupToTheProxy",
+		brokenDNS+"--proxy http://127.0.0.1:3128 only-the-proxy-knows.example.com 443")
+	if code != 0 {
+		t.Fatalf("exited with %d. Output:\n%s%s", code, out, errOut)
+	}
+
+	want := "Hostname=only-the-proxy-knows.example.com Proxy=http://127.0.0.1:3128 ProxyAddr=127.0.0.1:3128\n"
+	if out != want {
+		t.Errorf("got %q, want %q", out, want)
+	}
+}
+
+// If -I got lost on the way, the probes would leave from another address
+// without anyone noticing.
+func TestProcessUserInputInterface(t *testing.T) {
+	t.Parallel()
+
+	if args := os.Getenv(subprocessCase); args != "" {
+		os.Args = append([]string{"tcping"}, strings.Fields(args)...)
+		cfg, _ := ProcessUserInput()
+		fmt.Printf("Use=%v SourceIPv4=%s\n", cfg.NetworkInterface.Use, cfg.NetworkInterface.SourceIPv4)
+		os.Exit(0)
+	}
+
+	out, errOut, code := runCase(t, "TestProcessUserInputInterface", "-I 127.0.0.1 127.0.0.1 443")
+	if code != 0 {
+		t.Fatalf("exited with %d. Output:\n%s%s", code, out, errOut)
+	}
+
+	if want := "Use=true SourceIPv4=127.0.0.1\n"; out != want {
+		t.Errorf("got %q, want %q", out, want)
+	}
+}
+
+// The script is sourced by a shell, so it has to be on stdout with nothing
+// else around it, and no target is needed to get it.
+func TestProcessUserInputCompletions(t *testing.T) {
+	t.Parallel()
+
+	if shell := os.Getenv(subprocessCase); shell != "" {
+		os.Args = []string{"tcping", "--completions", shell}
+		ProcessUserInput()
+		t.Fatalf("ProcessUserInput returned instead of exiting for %q", shell)
+	}
+
+	scripts := map[string]string{
+		"bash":       completions.Bash,
+		"zsh":        completions.Zsh,
+		"fish":       completions.Fish,
+		"powershell": completions.PowerShell,
+	}
+
+	for shell, want := range scripts {
+		t.Run(shell, func(t *testing.T) {
+			t.Parallel()
+
+			out, errOut, code := runCase(t, "TestProcessUserInputCompletions", shell)
+			if code != 0 {
+				t.Errorf("exited with %d, want 0. Output:\n%s", code, errOut)
+			}
+
+			if out != want {
+				t.Errorf("got %d bytes that are not the %s script:\n%.200s", len(out), shell, out)
 			}
 		})
 	}
