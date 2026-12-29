@@ -58,7 +58,7 @@ func TestNewPrinter(t *testing.T) {
 		cfg  Config
 		want string
 	}{
-		{Config{}, "*printers.ColorPrinter"},
+		{Config{}, "*printers.TerminalPrinter"},
 		{Config{OutputJSON: true}, "*printers.JSONPrinter"},
 		{Config{OutputSQLitePath: ":memory:", Target: "example.com", Port: 443}, "*printers.SQLitePrinter"},
 		{Config{OutputCSVPath: filepath.Join(t.TempDir(), "test.csv")}, "*printers.CSVPrinter"},

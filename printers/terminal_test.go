@@ -75,14 +75,14 @@ func captureColoredStdout(t *testing.T, f func()) string {
 	return string(out)
 }
 
-func TestColorProbeTimestampAndSourceAddress(t *testing.T) {
+func TestTerminalProbeTimestampAndSourceAddress(t *testing.T) {
 	s := testStats()
 	s.LocalAddr = &net.TCPAddr{IP: net.ParseIP("192.168.1.10"), Port: 4321}
 
 	cfg := Config{WithTimestamp: true, WithSourceAddress: true}
 
 	out := captureStdout(t, func() {
-		NewColorPrinter(cfg).PrintProbeSuccess(s)
+		NewTerminalPrinter(cfg).PrintProbeSuccess(s)
 	})
 
 	wantLines(t, out, "using 192.168.1.10:4321 ", time.Now().Format("2006-01-02"))
@@ -91,13 +91,13 @@ func TestColorProbeTimestampAndSourceAddress(t *testing.T) {
 // An IPv6 link-local address carries a zone ID, e.g. fe80::1%eth0. The
 // probe line is built first and then printed, so handing it to a Printf as
 // the format string turned that % into "%!e(MISSING)".
-func TestColorPrinter_ZoneIDInTargetIsNotTreatedAsAVerb(t *testing.T) {
+func TestTerminalPrinter_ZoneIDInTargetIsNotTreatedAsAVerb(t *testing.T) {
 	s := testStats()
 	s.Hostname = "fe80::1%eth0"
 	s.DestIsIP = true
 
 	out := captureStdout(t, func() {
-		NewColorPrinter(Config{}).PrintProbeSuccess(s)
+		NewTerminalPrinter(Config{}).PrintProbeSuccess(s)
 	})
 
 	if want := "Reply from fe80::1%eth0 on port 443 TCP_conn=2 time=3.500 ms\n"; out != want {
@@ -108,9 +108,9 @@ func TestColorPrinter_ZoneIDInTargetIsNotTreatedAsAVerb(t *testing.T) {
 // A probe that never connected, without -I, has no source address, so
 // --show-source-address has to leave the "using" part out rather than print
 // an empty one.
-func TestColorProbeWithoutASourceAddress(t *testing.T) {
+func TestTerminalProbeWithoutASourceAddress(t *testing.T) {
 	out := captureStdout(t, func() {
-		NewColorPrinter(Config{WithSourceAddress: true}).PrintProbeFailure(testStats())
+		NewTerminalPrinter(Config{WithSourceAddress: true}).PrintProbeFailure(testStats())
 	})
 
 	if want := "No reply from example.com (93.184.216.34) on port 443 TCP_conn=5\n"; out != want {
@@ -118,7 +118,7 @@ func TestColorProbeWithoutASourceAddress(t *testing.T) {
 	}
 }
 
-func TestColorProbeUDPFailureReason(t *testing.T) {
+func TestTerminalProbeUDPFailureReason(t *testing.T) {
 	tests := []struct {
 		name     string
 		rejected bool
@@ -140,7 +140,7 @@ func TestColorProbeUDPFailureReason(t *testing.T) {
 			s.FailureReason = tt.reason
 
 			out := captureStdout(t, func() {
-				NewColorPrinter(Config{}).PrintProbeFailure(s)
+				NewTerminalPrinter(Config{}).PrintProbeFailure(s)
 			})
 
 			wantLines(t, out, "UDP_conn=5 "+tt.want)
@@ -150,17 +150,17 @@ func TestColorProbeUDPFailureReason(t *testing.T) {
 
 // Verbose adds an indented block under the probe line, saying which probe a
 // reply belongs to.
-func TestColorProbeVerboseUDPDetails(t *testing.T) {
+func TestTerminalProbeVerboseUDPDetails(t *testing.T) {
 	tests := []struct {
 		name  string
 		udp   stats.UDPInfo
-		print func(p *ColorPrinter, s *stats.Statistics)
+		print func(p *TerminalPrinter, s *stats.Statistics)
 		want  string
 	}{
-		{"echoed", stats.UDPInfo{ProbeNumber: 7, Echoed: true, ReplySize: 12}, (*ColorPrinter).PrintProbeSuccess, "    server echoed back probe 7\n"},
-		{"some other reply", stats.UDPInfo{ProbeNumber: 7, ReplySize: 12}, (*ColorPrinter).PrintProbeSuccess, "    reply of 12 bytes did not match probe 7\n"},
-		{"refused", stats.UDPInfo{ProbeNumber: 7, Rejected: true}, (*ColorPrinter).PrintProbeFailure, "    probe 7 was refused\n"},
-		{"silent", stats.UDPInfo{ProbeNumber: 7}, (*ColorPrinter).PrintProbeFailure, "    probe 7 got no reply\n"},
+		{"echoed", stats.UDPInfo{ProbeNumber: 7, Echoed: true, ReplySize: 12}, (*TerminalPrinter).PrintProbeSuccess, "    server echoed back probe 7\n"},
+		{"some other reply", stats.UDPInfo{ProbeNumber: 7, ReplySize: 12}, (*TerminalPrinter).PrintProbeSuccess, "    reply of 12 bytes did not match probe 7\n"},
+		{"refused", stats.UDPInfo{ProbeNumber: 7, Rejected: true}, (*TerminalPrinter).PrintProbeFailure, "    probe 7 was refused\n"},
+		{"silent", stats.UDPInfo{ProbeNumber: 7}, (*TerminalPrinter).PrintProbeFailure, "    probe 7 got no reply\n"},
 	}
 
 	for _, tt := range tests {
@@ -170,7 +170,7 @@ func TestColorProbeVerboseUDPDetails(t *testing.T) {
 			s.UDP = tt.udp
 
 			out := captureStdout(t, func() {
-				tt.print(NewColorPrinter(Config{Verbose: true}), s)
+				tt.print(NewTerminalPrinter(Config{Verbose: true}), s)
 			})
 
 			if _, details, _ := strings.Cut(out, "\n"); details != tt.want {
@@ -183,7 +183,7 @@ func TestColorProbeVerboseUDPDetails(t *testing.T) {
 // The status goes on the probe line whenever the server answered, and
 // verbose adds what else the probe learned underneath. TestRunTranscript_FullPage
 // covers the download time and the page size.
-func TestColorProbeHTTPDetails(t *testing.T) {
+func TestTerminalProbeHTTPDetails(t *testing.T) {
 	answer := stats.HTTPInfo{
 		StatusCode:      200,
 		Status:          "200 OK",
@@ -293,7 +293,7 @@ func TestColorProbeHTTPDetails(t *testing.T) {
 			s.FailureReason = tt.reason
 
 			out := captureStdout(t, func() {
-				p := NewColorPrinter(Config{Verbose: tt.verbose})
+				p := NewTerminalPrinter(Config{Verbose: tt.verbose})
 				if tt.reason == "" {
 					p.PrintProbeSuccess(s)
 				} else {
@@ -308,9 +308,9 @@ func TestColorProbeHTTPDetails(t *testing.T) {
 	}
 }
 
-func TestColorPrintStatistics(t *testing.T) {
+func TestTerminalPrintStatistics(t *testing.T) {
 	out := captureStdout(t, func() {
-		NewColorPrinter(Config{}).PrintStatistics(fullSummaryStats())
+		NewTerminalPrinter(Config{}).PrintStatistics(fullSummaryStats())
 	})
 
 	want := `
@@ -374,22 +374,22 @@ func fullSummaryStats() *stats.Statistics {
 
 // Only one lookup was retried and only one failed, so the line has to read
 // "1 time" and "1 lookup".
-func TestColorStatisticsSingleRetryAndFailedLookup(t *testing.T) {
+func TestTerminalStatisticsSingleRetryAndFailedLookup(t *testing.T) {
 	s := testStats()
 	s.RetriedHostnameLookups = 1
 	s.FailedHostnameLookups = 1
 
 	out := captureStdout(t, func() {
-		NewColorPrinter(Config{}).PrintStatistics(s)
+		NewTerminalPrinter(Config{}).PrintStatistics(s)
 	})
 
 	wantLines(t, out, "hostname:        retried 1 time, 1 lookup failed\n")
 }
 
 // With --no-stats, exiting prints no summary at all.
-func TestColorShutdownOmitsStatistics(t *testing.T) {
+func TestTerminalShutdownOmitsStatistics(t *testing.T) {
 	out := captureStdout(t, func() {
-		NewColorPrinter(Config{OmitStatistics: true}).Shutdown(testStats())
+		NewTerminalPrinter(Config{OmitStatistics: true}).Shutdown(testStats())
 	})
 
 	if out != "" {
@@ -399,13 +399,13 @@ func TestColorShutdownOmitsStatistics(t *testing.T) {
 
 // With --no-color, the printer must not emit any ANSI escape codes even when
 // the terminal has color turned on.
-func TestColorNoColorEmitsNoEscapeCodes(t *testing.T) {
+func TestTerminalNoColorEmitsNoEscapeCodes(t *testing.T) {
 	s := fullSummaryStats()
 	s.EndedDowntime = 2 * time.Second
 	s.EndedUptime = 5 * time.Second
 
 	out := captureColoredStdout(t, func() {
-		p := NewColorPrinter(Config{NoColor: true, Verbose: true})
+		p := NewTerminalPrinter(Config{NoColor: true, Verbose: true})
 		p.PrintStart(s)
 		p.PrintNameResolutionDuration(s)
 		p.PrintProbeSuccess(s)
@@ -432,23 +432,23 @@ func TestColorNoColorEmitsNoEscapeCodes(t *testing.T) {
 func TestColorProbeLineColors(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		print func(p *ColorPrinter, s *stats.Statistics)
+		print func(p *TerminalPrinter, s *stats.Statistics)
 		want  string
 	}{
 		{
 			"reply is light green",
-			(*ColorPrinter).PrintProbeSuccess,
+			(*TerminalPrinter).PrintProbeSuccess,
 			lightGreenCode + "Reply from example.com (93.184.216.34) on port 443 TCP_conn=2 time=3.500 ms\n" + resetCode,
 		},
 		{
 			"no reply is red",
-			(*ColorPrinter).PrintProbeFailure,
+			(*TerminalPrinter).PrintProbeFailure,
 			redCode + "No reply from example.com (93.184.216.34) on port 443 TCP_conn=5\n" + resetCode,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out := captureColoredStdout(t, func() {
-				tc.print(NewColorPrinter(Config{}), testStats())
+				tc.print(NewTerminalPrinter(Config{}), testStats())
 			})
 
 			if out != tc.want {
@@ -475,7 +475,7 @@ func TestColorPacketLossColors(t *testing.T) {
 			s.TotalUnsuccessfulProbes = tc.unsuccessful
 
 			out := captureColoredStdout(t, func() {
-				NewColorPrinter(Config{}).PrintStatistics(s)
+				NewTerminalPrinter(Config{}).PrintStatistics(s)
 			})
 
 			wantLines(t, out, tc.want+resetCode)
@@ -485,7 +485,7 @@ func TestColorPacketLossColors(t *testing.T) {
 
 func TestColorProbesThatNeverHappenedKeepTheirMeaning(t *testing.T) {
 	out := captureColoredStdout(t, func() {
-		NewColorPrinter(Config{}).PrintStatistics(testStats())
+		NewTerminalPrinter(Config{}).PrintStatistics(testStats())
 	})
 
 	wantLines(t,
@@ -500,7 +500,7 @@ func TestColorFailedLookupsAreRed(t *testing.T) {
 	s.FailedHostnameLookups = 3
 
 	out := captureColoredStdout(t, func() {
-		NewColorPrinter(Config{}).PrintStatistics(s)
+		NewTerminalPrinter(Config{}).PrintStatistics(s)
 	})
 
 	wantLines(t, out, redCode+"3 lookups failed"+resetCode)
@@ -508,12 +508,12 @@ func TestColorFailedLookupsAreRed(t *testing.T) {
 
 func TestColorErrorAndRetryColors(t *testing.T) {
 	out := captureColoredStdout(t, func() {
-		NewColorPrinter(Config{}).PrintError("could not connect")
+		NewTerminalPrinter(Config{}).PrintError("could not connect")
 	})
 	wantLines(t, out, redCode+"could not connect\n"+resetCode)
 
 	out = captureColoredStdout(t, func() {
-		NewColorPrinter(Config{}).PrintRetryingToResolve("example.com")
+		NewTerminalPrinter(Config{}).PrintRetryingToResolve("example.com")
 	})
 	wantLines(t, out, lightYellowCode+"Retrying to resolve example.com\n"+resetCode)
 }

@@ -163,7 +163,7 @@ var upDownUp = []bool{true, true, false, false, true, true}
 // on a line of their own used to repeat a period from an earlier cycle, so a
 // recovery claimed an uptime that had ended minutes ago.
 func TestRunTranscript_UpDownUp(t *testing.T) {
-	out := scriptedRun{printer: NewColorPrinter(Config{NoColor: true}), outcomes: upDownUp}.run(t)
+	out := scriptedRun{printer: NewTerminalPrinter(Config{NoColor: true}), outcomes: upDownUp}.run(t)
 
 	want := `Probing example.com on port 443 over TCP (resolved in 12.000 ms)
 Reply from example.com (93.184.216.34) on port 443 TCP_conn=1 time=2.100 ms
@@ -200,7 +200,7 @@ duration:        00:00:05
 // An IP target has no hostname to put in front of the address and no lookups
 // to report, and a run that never got an answer has no latency or uptime.
 func TestRunTranscript_IPTargetThatNeverAnswered(t *testing.T) {
-	out := scriptedRun{printer: NewColorPrinter(Config{NoColor: true}), hostname: "93.184.216.34", targetIsIP: true, outcomes: []bool{false, false}}.run(t)
+	out := scriptedRun{printer: NewTerminalPrinter(Config{NoColor: true}), hostname: "93.184.216.34", targetIsIP: true, outcomes: []bool{false, false}}.run(t)
 
 	want := `Probing 93.184.216.34 on port 443 over TCP
 No reply from 93.184.216.34 on port 443 TCP_conn=1
@@ -232,7 +232,7 @@ duration:        00:00:01
 // cover an opening failure, which starts a downtime before anything was up.
 func TestRunTranscript_OutageCount(t *testing.T) {
 	out := scriptedRun{
-		printer:  NewColorPrinter(Config{NoColor: true}),
+		printer:  NewTerminalPrinter(Config{NoColor: true}),
 		outcomes: []bool{false, true, true, false, false, true},
 	}.run(t)
 
@@ -245,7 +245,7 @@ func TestRunTranscript_OutageCount(t *testing.T) {
 // report no uptime at all. It used to, because uptime was only added to the
 // total once it ended.
 func TestRunTranscript_SummaryOfARunThatNeverFailed(t *testing.T) {
-	out := scriptedRun{printer: NewColorPrinter(Config{NoColor: true}), outcomes: []bool{true, true, true, true}}.run(t)
+	out := scriptedRun{printer: NewTerminalPrinter(Config{NoColor: true}), outcomes: []bool{true, true, true, true}}.run(t)
 
 	wantLines(t, out,
 		"4 TCP probes sent to port 443, 0.00% failed\n",
@@ -264,7 +264,7 @@ func TestRunTranscript_SummaryOfARunThatNeverFailed(t *testing.T) {
 // yet, which always printed the same nonsense value.
 func TestRunTranscript_MidRunSummary(t *testing.T) {
 	out := scriptedRun{
-		printer:    NewColorPrinter(Config{NoColor: true}),
+		printer:    NewTerminalPrinter(Config{NoColor: true}),
 		outcomes:   []bool{true, true, true, true, true, true},
 		enterAfter: 3,
 	}.run(t)
@@ -301,7 +301,7 @@ func TestRunTranscript_MidRunSummary(t *testing.T) {
 // carries it.
 func TestRunTranscript_ShowFailuresOnly(t *testing.T) {
 	out := scriptedRun{
-		printer:          NewColorPrinter(Config{NoColor: true}),
+		printer:          NewTerminalPrinter(Config{NoColor: true}),
 		outcomes:         []bool{true, false, true, true},
 		showFailuresOnly: true,
 	}.run(t)
@@ -325,7 +325,7 @@ func TestRunTranscript_ThroughAProxy(t *testing.T) {
 	proxy, _ := url.Parse("http://user:secret@proxy.example.com:3128")
 
 	out := scriptedRun{
-		printer:  NewColorPrinter(Config{NoColor: true}),
+		printer:  NewTerminalPrinter(Config{NoColor: true}),
 		outcomes: []bool{true},
 		protocol: config.HTTPS,
 		proxy:    proxy,
@@ -538,7 +538,7 @@ func TestRunTranscript_ResolvedIn(t *testing.T) {
 		t.Fatalf("dns.NewResolver() failed: %v", err)
 	}
 
-	everyProbe := scriptedRun{printer: NewColorPrinter(Config{NoColor: true}), hostname: "127.0.0.1", outcomes: []bool{true, false, true}, resolver: resolver}.run(t)
+	everyProbe := scriptedRun{printer: NewTerminalPrinter(Config{NoColor: true}), hostname: "127.0.0.1", outcomes: []bool{true, false, true}, resolver: resolver}.run(t)
 
 	want := strings.Join([]string{
 		"Probing 127.0.0.1 on port 443 over TCP (resolved in 12.000 ms)",
@@ -551,7 +551,7 @@ func TestRunTranscript_ResolvedIn(t *testing.T) {
 		t.Errorf("transcript =\n%s\nwant =\n%s", got, want)
 	}
 
-	retry := scriptedRun{printer: NewColorPrinter(Config{NoColor: true}), hostname: "127.0.0.1", outcomes: []bool{false, true}, resolver: resolver, retryResolveAfter: 1}.run(t)
+	retry := scriptedRun{printer: NewTerminalPrinter(Config{NoColor: true}), hostname: "127.0.0.1", outcomes: []bool{false, true}, resolver: resolver, retryResolveAfter: 1}.run(t)
 
 	want = strings.Join([]string{
 		"Probing 127.0.0.1 on port 443 over TCP (resolved in 12.000 ms)",
@@ -754,7 +754,7 @@ func TestRunTranscript_LookupErrorIsNotBlamedOnTheOutput(t *testing.T) {
 // the count over.
 func TestRunTranscript_RetryResolveAfterEveryNFailures(t *testing.T) {
 	out := scriptedRun{
-		printer:           NewColorPrinter(Config{NoColor: true}),
+		printer:           NewTerminalPrinter(Config{NoColor: true}),
 		outcomes:          []bool{false, false, false, false, false, false, false, true, false, false, false, true},
 		resolver:          failingResolver(t),
 		retryResolveAfter: 3,
@@ -794,7 +794,7 @@ func TestRunTranscript_RetryResolveAfterEveryNFailures(t *testing.T) {
 // -c run makes none, even when it is the nth failure.
 func TestRunTranscript_NoRetryResolveAfterTheLastProbe(t *testing.T) {
 	out := scriptedRun{
-		printer:           NewColorPrinter(Config{NoColor: true}),
+		printer:           NewTerminalPrinter(Config{NoColor: true}),
 		outcomes:          []bool{false, false, false},
 		resolver:          failingResolver(t),
 		retryResolveAfter: 3,
@@ -837,7 +837,7 @@ func TestRunTranscript_FullPage(t *testing.T) {
 			ProbesBeforeQuit:      1,
 		}
 
-		printer := NewColorPrinter(Config{NoColor: true, Verbose: true})
+		printer := NewTerminalPrinter(Config{NoColor: true, Verbose: true})
 		s := stats.NewStatistics(cfg)
 		runner := probe.NewRunner(probe.NewHTTPing(cfg), printer, cfg, s, nil)
 
@@ -910,7 +910,7 @@ func TestRunTranscript_FailureReason(t *testing.T) {
 
 		pinger := newPinger(cfg)
 		s := stats.NewStatistics(cfg)
-		runner := probe.NewRunner(pinger, NewColorPrinter(Config{NoColor: true}), cfg, s, nil)
+		runner := probe.NewRunner(pinger, NewTerminalPrinter(Config{NoColor: true}), cfg, s, nil)
 
 		return probeLines(captureStdout(t, func() {
 			runner.Run(context.Background())
@@ -1031,7 +1031,7 @@ func TestRunTranscript_SourceAddressOfAFailedProbe(t *testing.T) {
 		ProbesBeforeQuit:      1,
 		NetworkInterface:      nic.NetworkInterface{Use: true, SourceIPv4: netip.MustParseAddr("10.0.0.5")},
 	}
-	printer := NewColorPrinter(Config{NoColor: true, WithSourceAddress: true})
+	printer := NewTerminalPrinter(Config{NoColor: true, WithSourceAddress: true})
 	pinger := &scriptedPinger{outcomes: []bool{false}}
 	runner := probe.NewRunner(pinger, printer, cfg, stats.NewStatistics(cfg), nil)
 

@@ -33,7 +33,7 @@ func NewPrinter(cfg Config) (probe.Printer, error) {
 		return NewInfluxDBPrinter(cfg)
 
 	default:
-		return NewColorPrinter(cfg), nil
+		return NewTerminalPrinter(cfg), nil
 	}
 }
 

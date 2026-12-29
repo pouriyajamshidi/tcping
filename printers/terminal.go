@@ -10,31 +10,31 @@ import (
 	"github.com/pouriyajamshidi/tcping/v3/stats"
 )
 
-// ColorPrinter writes probe results and statistics to the terminal, with color
+// TerminalPrinter writes probe results and statistics to the terminal, with color
 // unless it is disabled by --no-color or the terminal environment.
-type ColorPrinter struct {
+type TerminalPrinter struct {
 	cfg   Config
 	color bool
 }
 
-// NewColorPrinter creates a new ColorPrinter instance.
-func NewColorPrinter(cfg Config) *ColorPrinter {
-	return &ColorPrinter{
+// NewTerminalPrinter creates a new TerminalPrinter instance.
+func NewTerminalPrinter(cfg Config) *TerminalPrinter {
+	return &TerminalPrinter{
 		cfg:   cfg,
 		color: !cfg.NoColor && colorEnabled,
 	}
 }
 
-func (p *ColorPrinter) print(c ansi, format string, args ...any) {
+func (p *TerminalPrinter) print(c ansi, format string, args ...any) {
 	c.fprint(os.Stdout, p.color, format, args...)
 }
 
-func (p *ColorPrinter) fprint(w io.Writer, c ansi, format string, args ...any) {
+func (p *TerminalPrinter) fprint(w io.Writer, c ansi, format string, args ...any) {
 	c.fprint(w, p.color, format, args...)
 }
 
 // PrintStart prints the first message to indicate the target's address and port.
-func (p *ColorPrinter) PrintStart(s *stats.Statistics) {
+func (p *TerminalPrinter) PrintStart(s *stats.Statistics) {
 	if !s.HostnameResolved() {
 		p.print(lightCyanCode, "Probing %s on port %d over %s%s\n", s.Hostname, s.Port, s.Protocol, viaProxy(s))
 		return
@@ -43,21 +43,21 @@ func (p *ColorPrinter) PrintStart(s *stats.Statistics) {
 }
 
 // PrintNameResolutionDuration prints how long a hostname resolution retry took.
-func (p *ColorPrinter) PrintNameResolutionDuration(s *stats.Statistics) {
+func (p *TerminalPrinter) PrintNameResolutionDuration(s *stats.Statistics) {
 	p.print(lightCyanCode, "Resolved in %s ms\n", stats.FormatMs(s.NameResolutionDuration))
 }
 
 // PrintProbeSuccess prints a message when there is a successful probe response.
-func (p *ColorPrinter) PrintProbeSuccess(s *stats.Statistics) {
+func (p *TerminalPrinter) PrintProbeSuccess(s *stats.Statistics) {
 	p.printProbe(s, true)
 }
 
 // PrintProbeFailure prints a message when the probe has failed.
-func (p *ColorPrinter) PrintProbeFailure(s *stats.Statistics) {
+func (p *TerminalPrinter) PrintProbeFailure(s *stats.Statistics) {
 	p.printProbe(s, false)
 }
 
-func (p *ColorPrinter) printProbe(s *stats.Statistics, succeeded bool) {
+func (p *TerminalPrinter) printProbe(s *stats.Statistics, succeeded bool) {
 	var msg strings.Builder
 
 	if p.cfg.WithTimestamp {
@@ -114,7 +114,7 @@ func (p *ColorPrinter) printProbe(s *stats.Statistics, succeeded bool) {
 }
 
 // PrintStatistics prints the summary of all probe statistics.
-func (p *ColorPrinter) PrintStatistics(s *stats.Statistics) {
+func (p *TerminalPrinter) PrintStatistics(s *stats.Statistics) {
 	var msg strings.Builder
 	p.fprint(&msg, yellowCode, "\n--- %s ", s.Hostname)
 	if s.HostnameResolved() {
@@ -256,17 +256,17 @@ func (p *ColorPrinter) PrintStatistics(s *stats.Statistics) {
 }
 
 // PrintRetryingToResolve prints a message indicating that the program is retrying to resolve a hostname.
-func (p *ColorPrinter) PrintRetryingToResolve(hostname string) {
+func (p *TerminalPrinter) PrintRetryingToResolve(hostname string) {
 	p.print(lightYellowCode, "Retrying to resolve %s\n", hostname)
 }
 
 // PrintError prints an error message in red. It takes a print verb and then the arguments.
-func (p *ColorPrinter) PrintError(format string, args ...any) {
+func (p *TerminalPrinter) PrintError(format string, args ...any) {
 	p.print(redCode, format+"\n", args...)
 }
 
 // Shutdown prints statistics.
-func (p *ColorPrinter) Shutdown(s *stats.Statistics) {
+func (p *TerminalPrinter) Shutdown(s *stats.Statistics) {
 	if !p.cfg.OmitStatistics {
 		p.PrintStatistics(s)
 	}
