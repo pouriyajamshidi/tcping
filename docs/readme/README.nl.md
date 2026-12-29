@@ -479,7 +479,8 @@ Flags kunnen voor of na het doel staan, met één of twee streepjes (`-c 5` en `
 | `--source-label <name>`      | hostnaam  | Computernaam in JSON-gebeurtenissen en verstuurde metrics                                      |
 
 > [!NOTE]
-> `--max-unsent` gebruikt tot ongeveer 5 MB geheugen per `10.000` resultaten die op verzending wachten. Een probe is één resultaat, of vier en meer met `--otlp`. Alles wat tussen twee verzendingen wordt verzameld moet erin passen, dus verhoog de waarde bij een lange `--send-interval`. Boven de limiet vervallen de oudste resultaten.
+> - Statistieken worden samen met een probe verstuurd, dus een lange `-i` vertraagt ze.
+> - `--max-unsent` gebruikt tot ongeveer 5 MB geheugen per `10.000` resultaten. Verhoog de waarde bij een lange `--send-interval`, anders kunnen de oudste resultaten verloren gaan.
 
 ### Luisteren
 

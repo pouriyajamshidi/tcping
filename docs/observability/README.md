@@ -197,8 +197,8 @@ Notes:
 ### Sending and buffering
 
 - **Probe batching (`--send-interval`, default `5s`):** probes are flushed in the background so a slow backend never delays probing. Keep this under `10s` for the InfluxDB dashboard (or below **Max gap** on Prometheus) so recent probes do not show as missing.
-- **Periodic stats (`--stats-interval`, default `10s`):** sends the full run summary (packet loss, min/avg/max/stddev latency, uptime/downtime totals and streaks, last probe timestamps, DNS retries/changes, and run start/duration/end). Timestamps are epoch milliseconds.
-- **Outage buffer (`--max-unsent`, default `10000`):** if the backend is down or returns 5xx/429, tcping keeps up to `10,000` unsent items in memory (~5 MB for OTLP, ~2 MB for InfluxDB), drops the oldest past the limit with a warning, and flushes everything left on exit.
+- **Periodic stats (`--stats-interval`, default `10s`):** sends the full run summary along with the next probe (packet loss, min/avg/max/stddev latency, uptime/downtime totals and streaks, last probe timestamps, DNS retries/changes, and run start/duration/end). Timestamps are epoch milliseconds.
+- **Outage buffer (`--max-unsent`, default `10000`):** if the backend is down or returns 5xx/429, tcping keeps up to `10,000` unsent items in memory (~5 MB for OTLP, ~2 MB for InfluxDB), where a probe is about one item, or four and more with OTLP, drops the oldest past the limit with a warning, and flushes everything left on exit.
 
 ### OTLP (Prometheus, Alloy, Collector)
 

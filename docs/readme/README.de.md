@@ -479,7 +479,8 @@ Flags können vor oder nach dem Ziel stehen, mit einem oder zwei Bindestrichen (
 | `--source-label <name>`      | Hostname | Rechnername in JSON-Ereignissen und gesendeten Metriken                                       |
 
 > [!NOTE]
-> `--max-unsent` braucht bis zu etwa 5 MB Speicher je `10.000` Ergebnisse, die auf das Senden warten. Eine Probe ist ein Ergebnis, mit `--otlp` sind es vier und mehr. Alles, was zwischen zwei Sendevorgängen anfällt, muss hineinpassen. Erhöhen Sie den Wert also bei einem langen `--send-interval`. Über dem Limit werden die ältesten Ergebnisse verworfen.
+> - Die Statistik wird zusammen mit einer Probe gesendet, ein langes `-i` verzögert sie also.
+> - `--max-unsent` braucht bis zu etwa 5 MB Speicher je `10.000` Ergebnisse. Erhöhen Sie den Wert bei einem langen `--send-interval`, sonst können die ältesten Ergebnisse verloren gehen.
 
 ### Lauschen
 

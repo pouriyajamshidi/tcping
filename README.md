@@ -479,7 +479,8 @@ Flags can go before or after the target, with one or two dashes (`-c 5` and `--c
 | `--source-label <name>`      | hostname | Machine name attached to JSON events and remote metrics                       |
 
 > [!NOTE]
-> `--max-unsent` takes up to about 5 MB of memory for every `10,000` results that are waiting to be sent. A probe is one result, or four and more with `--otlp`. Everything collected between two sends has to fit, so raise it if you use a long `--send-interval`. Past the limit, the oldest results are dropped.
+> - Statistics are sent along with a probe, so a long `-i` delays them.
+> - `--max-unsent` takes up to about 5 MB of memory per `10,000` results. Raise it if you use a long `--send-interval`, or the oldest results may be dropped.
 
 ### Listening
 
