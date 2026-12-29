@@ -478,6 +478,9 @@ Flags can go before or after the target, with one or two dashes (`-c 5` and `--c
 | `--max-unsent <n>`           | `10000`  | Max buffered results when the remote server is down (`--json-url`/OTLP/Influx)|
 | `--source-label <name>`      | hostname | Machine name attached to JSON events and remote metrics                       |
 
+> [!NOTE]
+> `--max-unsent` takes up to about 5 MB of memory for every `10,000` results that are waiting to be sent. A probe is one result, or four and more with `--otlp`. Everything collected between two sends has to fit, so raise it if you use a long `--send-interval`. Past the limit, the oldest results are dropped.
+
 ### Listening
 
 | Flag            | Default | Description                                                |

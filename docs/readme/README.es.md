@@ -478,6 +478,9 @@ Las opciones pueden ir antes o después del destino, con uno o dos guiones (`-c 
 | `--max-unsent <n>`           | `10000`        | Máximo de resultados guardados cuando el servidor remoto está caído (`--json-url`/OTLP/Influx) |
 | `--source-label <name>`      | nombre de host | Nombre de la máquina que llevan los eventos JSON y las métricas enviadas                       |
 
+> [!NOTE]
+> `--max-unsent` ocupa hasta unos 5 MB de memoria por cada `10.000` resultados pendientes de envío. Un sondeo es un resultado, o cuatro y más con `--otlp`. Todo lo que se acumula entre dos envíos tiene que caber, así que auméntalo si usas un `--send-interval` largo. Al superar el límite, se descartan los resultados más antiguos.
+
 ### Escucha
 
 | Opción          | Por defecto | Descripción                                                            |

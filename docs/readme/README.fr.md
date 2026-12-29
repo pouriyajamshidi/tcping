@@ -478,6 +478,9 @@ Les options peuvent être placées avant ou après la cible, avec un ou deux tir
 | `--max-unsent <n>`           | `10000`    | Nombre maximal de résultats gardés quand le serveur distant est arrêté (`--json-url`/OTLP/Influx) |
 | `--source-label <name>`      | nom d'hôte | Nom de la machine joint aux événements JSON et aux métriques envoyées                             |
 
+> [!NOTE]
+> `--max-unsent` occupe jusqu'à environ 5 Mo de mémoire pour `10 000` résultats en attente d'envoi. Une sonde compte pour un résultat, ou quatre et plus avec `--otlp`. Tout ce qui est collecté entre deux envois doit tenir, donc augmentez cette valeur si `--send-interval` est long. Au-delà de la limite, les résultats les plus anciens sont supprimés.
+
 ### Écoute
 
 | Option          | Par défaut | Description                                                          |

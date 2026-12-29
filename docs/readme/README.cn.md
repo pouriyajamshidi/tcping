@@ -478,6 +478,9 @@ export INFLUXDB_TOKEN=your-api-token &&
 | `--max-unsent <n>`           | `10000` | 远程服务器宕机时最多缓存的结果数（`--json-url`/OTLP/Influx）           |
 | `--source-label <name>`      | 主机名  | 附加到 JSON 事件和远程指标的机器名称                                   |
 
+> [!NOTE]
+> `--max-unsent` 每 `10,000` 个等待发送的结果最多占用约 5 MB 内存。一次探测算一个结果，使用 `--otlp` 时为四个或更多。两次发送之间收集的所有结果都必须放得下，因此如果 `--send-interval` 较长，请调大该值。超过上限时，最旧的结果会被丢弃。
+
 ### 监听
 
 | 标志            | 默认值 | 描述                                             |

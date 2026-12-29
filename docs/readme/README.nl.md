@@ -478,6 +478,9 @@ Flags kunnen voor of na het doel staan, met één of twee streepjes (`-c 5` en `
 | `--max-unsent <n>`           | `10000`   | Maximaal aantal bewaarde resultaten als de externe server uit staat (`--json-url`/OTLP/Influx) |
 | `--source-label <name>`      | hostnaam  | Computernaam in JSON-gebeurtenissen en verstuurde metrics                                      |
 
+> [!NOTE]
+> `--max-unsent` gebruikt tot ongeveer 5 MB geheugen per `10.000` resultaten die op verzending wachten. Een probe is één resultaat, of vier en meer met `--otlp`. Alles wat tussen twee verzendingen wordt verzameld moet erin passen, dus verhoog de waarde bij een lange `--send-interval`. Boven de limiet vervallen de oudste resultaten.
+
 ### Luisteren
 
 | Flag            | Standaard | Beschrijving                                                                 |

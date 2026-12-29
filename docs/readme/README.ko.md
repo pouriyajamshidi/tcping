@@ -478,6 +478,9 @@ export INFLUXDB_TOKEN=your-api-token &&
 | `--max-unsent <n>`           | `10000`     | 원격 서버가 다운된 동안 보관할 최대 결과 수(`--json-url`/OTLP/Influx)         |
 | `--source-label <name>`      | 호스트 이름 | JSON 이벤트와 원격 메트릭에 붙는 컴퓨터 이름                                  |
 
+> [!NOTE]
+> `--max-unsent`는 전송을 기다리는 결과 `10,000`개당 최대 약 5 MB의 메모리를 씁니다. 프로브 한 번이 결과 하나이고, `--otlp`에서는 네 개 이상입니다. 두 전송 사이에 쌓이는 결과가 모두 들어가야 하므로 `--send-interval`이 길면 값을 늘리세요. 한도를 넘으면 가장 오래된 결과부터 버립니다.
+
 ### 수신 대기
 
 | 플래그          | 기본값 | 설명                                                            |
