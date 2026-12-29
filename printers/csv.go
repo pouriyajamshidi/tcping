@@ -126,11 +126,9 @@ const (
 
 // CSVPrinter is responsible for writing probe results and statistics to CSV files.
 type CSVPrinter struct {
-	probeWriter *csv.Writer
-	statsWriter *csv.Writer
-	probeFile   *os.File
-	statsFile   *os.File
-	cfg         Config
+	probeFile *os.File
+	statsFile *os.File
+	cfg       Config
 }
 
 // addDateAndCSVExtension builds the name of a CSV file from what the user
@@ -179,34 +177,27 @@ func NewCSVPrinter(cfg Config) (*CSVPrinter, error) {
 	}
 
 	return &CSVPrinter{
-		probeWriter: csv.NewWriter(probeFile),
-		statsWriter: csv.NewWriter(statsFile),
-		probeFile:   probeFile,
-		statsFile:   statsFile,
-		cfg:         cfg,
+		probeFile: probeFile,
+		statsFile: statsFile,
+		cfg:       cfg,
 	}, nil
 }
 
-// done flushes the buffer of writers and closes the probe and stats files.
+// done closes the probe and stats files.
 func (p *CSVPrinter) done() {
-	p.probeWriter.Flush()
-	if err := p.probeWriter.Error(); err != nil {
-		p.printCSVError("failed to flush %s: %v", p.probeFile.Name(), err)
-	}
 	if err := p.probeFile.Close(); err != nil {
 		p.printCSVError("failed to close %s: %v", p.probeFile.Name(), err)
-	}
-
-	p.statsWriter.Flush()
-	if err := p.statsWriter.Error(); err != nil {
-		p.printCSVError("failed to flush %s: %v", p.statsFile.Name(), err)
 	}
 	if err := p.statsFile.Close(); err != nil {
 		p.printCSVError("failed to close %s: %v", p.statsFile.Name(), err)
 	}
 }
 
-func (p *CSVPrinter) writeProbeHeader(s *stats.Statistics) error {
+// statsHeader is the first row of the statistics file.
+var statsHeader = []string{"Statistic", "Value"}
+
+// probeHeader returns the first row of the probe file.
+func (p *CSVPrinter) probeHeader(s *stats.Statistics) []string {
 	var headers []string
 
 	if p.cfg.WithTimestamp {
@@ -233,32 +224,42 @@ func (p *CSVPrinter) writeProbeHeader(s *stats.Statistics) error {
 		headers = append(headers, colUDPProbeNumber, colUDPResult)
 	}
 
-	if err := p.probeWriter.Write(headers); err != nil {
-		return fmt.Errorf("failed to write headers: %w", err)
-	}
-
-	p.probeWriter.Flush()
-	return p.probeWriter.Error()
+	return headers
 }
 
-func (p *CSVPrinter) writeStatsHeader() error {
-	headers := []string{"Statistic", "Value"}
-
-	if err := p.statsWriter.Write(headers); err != nil {
-		return fmt.Errorf("failed to write statistics headers: %w", err)
+// appendRows adds rows to the end of a CSV file, after the header if the file
+// is still empty. The header is missing when the disk was full at the start.
+func appendRows(f *os.File, header []string, rows ...[]string) error {
+	end, err := f.Seek(0, io.SeekEnd)
+	if err != nil {
+		return err
 	}
 
-	p.statsWriter.Flush()
-	return p.statsWriter.Error()
+	if end == 0 {
+		rows = append([][]string{header}, rows...)
+	}
+
+	// A csv.Writer refuses everything after its first error, so each write
+	// gets a new one.
+	if err := csv.NewWriter(f).WriteAll(rows); err != nil {
+		// A full disk can take half a row. Cut it off, or the next row
+		// would continue on the same line.
+		if cutErr := f.Truncate(end); cutErr != nil {
+			return fmt.Errorf("%w, and what was written of it could not be removed: %w", err, cutErr)
+		}
+		return err
+	}
+
+	return nil
 }
 
 // PrintStart logs the beginning of a TCPing session.
 func (p *CSVPrinter) PrintStart(s *stats.Statistics) {
-	if err := p.writeProbeHeader(s); err != nil {
-		p.printCSVError("%v", err)
+	if err := appendRows(p.probeFile, p.probeHeader(s)); err != nil {
+		p.printCSVError("failed to write headers: %v", err)
 	}
-	if err := p.writeStatsHeader(); err != nil {
-		p.printCSVError("%v", err)
+	if err := appendRows(p.statsFile, statsHeader); err != nil {
+		p.printCSVError("failed to write statistics headers: %v", err)
 	}
 
 	if !s.HostnameResolved() {
@@ -315,14 +316,8 @@ func (p *CSVPrinter) writeProbe(s *stats.Statistics, succeeded bool) {
 		record = append(record, strconv.FormatUint(s.UDP.ProbeNumber, 10), s.UDPResultStr())
 	}
 
-	if err := p.probeWriter.Write(record); err != nil {
+	if err := appendRows(p.probeFile, p.probeHeader(s), record); err != nil {
 		p.printCSVError("failed to write probe record: %v", err)
-		return
-	}
-
-	p.probeWriter.Flush()
-	if err := p.probeWriter.Error(); err != nil {
-		p.printCSVError("failed to flush probe record: %v", err)
 	}
 }
 
@@ -436,29 +431,12 @@ func (p *CSVPrinter) PrintStatistics(s *stats.Statistics) {
 
 	// Pressing Enter mid-run asks for the statistics too, so the file is
 	// started over every time and only ever holds the newest block.
-	if _, err := p.statsFile.Seek(0, io.SeekStart); err != nil {
-		p.printCSVError("failed to rewind %s: %v", p.statsFile.Name(), err)
-		return
-	}
 	if err := p.statsFile.Truncate(0); err != nil {
 		p.printCSVError("failed to empty %s: %v", p.statsFile.Name(), err)
 		return
 	}
-	if err := p.writeStatsHeader(); err != nil {
-		p.printCSVError("%v", err)
-		return
-	}
-
-	for _, record := range statistics {
-		if err := p.statsWriter.Write(record); err != nil {
-			p.printCSVError("failed to write statistics record: %v", err)
-			return
-		}
-	}
-
-	p.statsWriter.Flush()
-	if err := p.statsWriter.Error(); err != nil {
-		p.printCSVError("failed to flush %s: %v", p.statsFile.Name(), err)
+	if err := appendRows(p.statsFile, statsHeader, statistics...); err != nil {
+		p.printCSVError("failed to write statistics: %v", err)
 		return
 	}
 
@@ -482,8 +460,7 @@ func (p *CSVPrinter) printCSVError(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, "CSV Error: "+format+"\n", args...)
 }
 
-// Shutdown prints statistics and calls done() to flush and close the CSV
-// files.
+// Shutdown prints statistics and calls done() to close the CSV files.
 func (p *CSVPrinter) Shutdown(s *stats.Statistics) {
 	p.PrintStatistics(s)
 	p.done()

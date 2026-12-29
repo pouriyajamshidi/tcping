@@ -131,6 +131,7 @@
 - fix: `--dns-server` now refuses anything that is not an IP address with an optional port, such as `dns.google` or `[2606:4700:4700::1111]` without a port, instead of silently using the system DNS
 - fix: the update check no longer tells someone on a release candidate, such as `3.0.0-rc1`, that they have the latest version once `3.0.0` is out
 - fix: pressing **Enter** during a `--csv` run no longer adds another statistics block to the `_stats.csv` file. The file is written over each time, so it only ever holds the newest statistics
+- fix: `--csv` keeps writing after a failed write. When the disk filled up and was freed later, every row until the restart was still lost. Now the next rows and the statistics are written again, and a row that only partly fit on the full disk is not left in the file
 - fix: the "option requires a value" message, printer setup failures and update check errors now go to stderr instead of stdout
 - fix: `-h` now prints the flags on stdout and exits with status 0, so `tcping -h | less` works. A wrong command line gets the error and a pointer to `-h` on stderr and a failing status, instead of the whole help, which pushed the error off the screen
 - fix: `--csv` no longer turns the spaces in the path it is given into underscores, which pointed it at a folder that does not exist. Only the date and time it adds to the name get underscores

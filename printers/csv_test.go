@@ -4,8 +4,10 @@ import (
 	"encoding/csv"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -420,5 +422,111 @@ func TestCSVReportsFailedWrites(t *testing.T) {
 	}
 	if strings.Contains(stdout, "saved") {
 		t.Errorf("the statistics were lost, but the user was told:\n%s", stdout)
+	}
+}
+
+// limitFileSize stops this process from writing past limit bytes in any file,
+// the way a full disk does: the bytes that still fit are written, the rest is
+// refused. The limit "unlimited" frees the space again.
+func limitFileSize(t *testing.T, limit string) {
+	t.Helper()
+
+	out, err := exec.Command("prlimit", "--pid", strconv.Itoa(os.Getpid()), "--fsize="+limit+":").CombinedOutput()
+	if err != nil {
+		t.Fatalf("setting the file size limit to %s failed: %v\n%s", limit, err, out)
+	}
+}
+
+// Once there is space again, the rows have to reach the file without a
+// restart, and the half row the full disk took must not be left in it.
+func TestCSVKeepsWritingAfterAFailedWrite(t *testing.T) {
+	if _, err := exec.LookPath("prlimit"); err != nil {
+		t.Skip("prlimit is needed to make a write fail halfway")
+	}
+
+	// The limit counts for the whole process, and "go test" has a log file of
+	// its own open in this one. So the test runs again in a child process.
+	if os.Getenv("TCPING_TEST_FULL_DISK") == "" {
+		cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$")
+		cmd.Env = append(os.Environ(), "TCPING_TEST_FULL_DISK=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return
+	}
+
+	header := "Reachable,Hostname,IP,Port,Connection,Latency(ms),Failure Reason,Ended Uptime,Ended Downtime\n"
+	row := func(connection string) string {
+		return "true,example.com,93.184.216.34,443," + connection + ",3.500,,,\n"
+	}
+
+	tests := []struct {
+		name string
+		// fits is what the disk has room for. It ends in the middle of a row.
+		fits       string
+		wantErrors int
+		wantFull   string
+		wantAfter  string
+	}{
+		// The probe header, the statistics header, all 4 probes and the
+		// statistics are lost.
+		{"full from the start", header[:5], 7, "", header + row("5") + row("6")},
+		// Probes 2, 3 and 4 and the statistics are lost.
+		{"full during the run", header + row("1") + row("2")[:20], 4, header + row("1"), header + row("1") + row("5") + row("6")},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := csvTestPrinter(t, Config{})
+			probeStats := testStats()
+
+			t.Cleanup(func() { limitFileSize(t, "unlimited") })
+			limitFileSize(t, strconv.Itoa(len(tt.fits)))
+
+			var stdout string
+			stderr := captureStderr(t, func() {
+				stdout = captureStdout(t, func() {
+					p.PrintStart(probeStats)
+					for i := range 4 {
+						probeStats.OngoingSuccessfulProbes = uint(i + 1)
+						p.PrintProbeSuccess(probeStats)
+					}
+					p.PrintStatistics(probeStats)
+				})
+			})
+			if got := strings.Count(stderr, "CSV Error: "); got != tt.wantErrors {
+				t.Errorf("reported %d errors, want %d:\n%s", got, tt.wantErrors, stderr)
+			}
+			if strings.Contains(stdout, "saved") {
+				t.Errorf("the statistics were lost, but the user was told:\n%s", stdout)
+			}
+			if got, _ := os.ReadFile(p.probeFile.Name()); string(got) != tt.wantFull {
+				t.Errorf("probe file while full =\n%s\nwant =\n%s", got, tt.wantFull)
+			}
+
+			limitFileSize(t, "unlimited")
+
+			stderr = captureStderr(t, func() {
+				stdout = captureStdout(t, func() {
+					for i := 4; i < 6; i++ {
+						probeStats.OngoingSuccessfulProbes = uint(i + 1)
+						p.PrintProbeSuccess(probeStats)
+					}
+					p.Shutdown(probeStats)
+				})
+			})
+			if stderr != "" {
+				t.Errorf("errors were reported after the recovery:\n%s", stderr)
+			}
+			if !strings.Contains(stdout, "Statistics have been saved to: "+p.statsFile.Name()) {
+				t.Errorf("the user was not told about the saved statistics, stdout = %q", stdout)
+			}
+			if got, _ := os.ReadFile(p.probeFile.Name()); string(got) != tt.wantAfter {
+				t.Errorf("probe file after the recovery =\n%s\nwant =\n%s", got, tt.wantAfter)
+			}
+			if got := statsRows(t, p)["Hostname"]; got != "example.com" {
+				t.Errorf("statistic Hostname = %q, want example.com", got)
+			}
+		})
 	}
 }
