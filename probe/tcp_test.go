@@ -823,3 +823,39 @@ func TestPing_ThroughSOCKS5ProxyThatRefuses(t *testing.T) {
 		})
 	}
 }
+
+// SOCKS5 sends the length of these in a single byte. Anything longer has to be
+// refused, or the length wraps around and the proxy reads something else.
+func TestPing_ThroughSOCKS5ProxyRefusesWhatDoesNotFit(t *testing.T) {
+	tooLong := strings.Repeat("a", 256)
+
+	tests := []struct {
+		name     string
+		user     *url.Userinfo
+		hostname string
+		want     string
+	}{
+		{"username", url.UserPassword(tooLong, "secret"), "example.com", "the SOCKS5 username and password can be 255 bytes at most"},
+		{"password", url.UserPassword("user", tooLong), "example.com", "the SOCKS5 username and password can be 255 bytes at most"},
+		{"hostname", nil, tooLong, "the hostname is too long for a SOCKS5 proxy"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			proxyAddr, _ := fakeSOCKS5Proxy(t, tt.user != nil, 0)
+
+			tp := Tcping{
+				timeout:   2 * time.Second,
+				hostname:  tt.hostname,
+				port:      22,
+				proxy:     &url.URL{Scheme: "socks5", User: tt.user, Host: proxyAddr.String()},
+				proxyAddr: proxyAddr,
+			}
+
+			_, err := tp.Ping(context.Background(), netip.Addr{})
+			if err == nil || err.Error() != tt.want {
+				t.Errorf("Ping() error = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
