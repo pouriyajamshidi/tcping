@@ -122,6 +122,29 @@ func TestJSONProbeTimestampAndSourceAddress(t *testing.T) {
 	}
 }
 
+// On Windows, where the clock moves in bigger steps, a fast reply can take
+// 0 ms. That is still a latency, so it is only left out when the probe failed.
+func TestJSONProbeKeepsZeroLatency(t *testing.T) {
+	s := testStats()
+	s.LatestRTT = 0
+
+	_, data := printOneJSONEvent(t, Config{}, func(p *JSONPrinter) {
+		p.PrintProbeSuccess(s)
+	})
+
+	wantFields(t, data, map[string]any{
+		"success": true,
+		"latency": float64(0),
+	})
+
+	_, data = printOneJSONEvent(t, Config{}, func(p *JSONPrinter) {
+		p.PrintProbeFailure(s)
+	})
+
+	wantFields(t, data, map[string]any{"success": false})
+	wantNoFields(t, data, "latency")
+}
+
 func TestJSONProbeUDPDetails(t *testing.T) {
 	s := testStats()
 	s.Protocol = config.UDP

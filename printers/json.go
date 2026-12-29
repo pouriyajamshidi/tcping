@@ -64,14 +64,16 @@ type jsonStart struct {
 	NameResolutionDuration string `json:"nameResolutionDurationMs,omitempty"`
 }
 
+// The latency is a pointer so a 0 is still printed. It is only left out when
+// the probe failed.
 type jsonProbe struct {
-	Hostname    string  `json:"hostname,omitempty"`
-	IP          string  `json:"ipAddress,omitempty"`
-	Port        uint16  `json:"port"`
-	Success     bool    `json:"success"`
-	Latency     float64 `json:"latency,omitempty"`
-	Source      string  `json:"sourceAddress,omitempty"`
-	Connections uint    `json:"connections"`
+	Hostname    string   `json:"hostname,omitempty"`
+	IP          string   `json:"ipAddress,omitempty"`
+	Port        uint16   `json:"port"`
+	Success     bool     `json:"success"`
+	Latency     *float64 `json:"latency,omitempty"`
+	Source      string   `json:"sourceAddress,omitempty"`
+	Connections uint     `json:"connections"`
 	// How long the target had been up, or down, when this probe ended it.
 	// Left out of every probe that ended neither, which is most of them.
 	EndedUptime   string `json:"endedUptime,omitempty"`
@@ -261,7 +263,7 @@ func (p *JSONPrinter) printProbe(s *stats.Statistics, succeeded bool) {
 	}
 
 	if succeeded {
-		data.Latency = rttOf(s.LatestRTT)
+		data.Latency = new(rttOf(s.LatestRTT))
 		data.Connections = s.OngoingSuccessfulProbes
 		if s.EndedDowntime != 0 {
 			data.EndedDowntime = stats.FormatDuration(s.EndedDowntime)
