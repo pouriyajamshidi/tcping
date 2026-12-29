@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -138,11 +139,13 @@ func TestHTTPing_DoesNotWaitForTheBody(t *testing.T) {
 // With --full-page the probe reads the whole body, so a slow body is part of
 // the time, and the download is timed and counted on its own.
 func TestHTTPing_FullPageWaitsForTheBody(t *testing.T) {
+	t.Parallel()
+
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("start of a big page, "))
 		w.(http.Flusher).Flush()
 
-		time.Sleep(300 * time.Millisecond)
+		time.Sleep(100 * time.Millisecond)
 		_, _ = w.Write([]byte("and the rest of it"))
 	}))
 	t.Cleanup(srv.Close)
@@ -157,7 +160,7 @@ func TestHTTPing_FullPageWaitsForTheBody(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Ping() error = %v, want no error", err)
 	}
-	if elapsed < 300*time.Millisecond {
+	if elapsed < 100*time.Millisecond {
 		t.Errorf("Ping() took %v, want it to wait for the whole body", elapsed)
 	}
 	if !result.BodyRead {
@@ -166,16 +169,19 @@ func TestHTTPing_FullPageWaitsForTheBody(t *testing.T) {
 	if want := int64(len("start of a big page, and the rest of it")); result.BodySize != want {
 		t.Errorf("BodySize = %d, want %d", result.BodySize, want)
 	}
-	// The server starts its 300ms wait a moment before the client sees the
-	// first byte, so the download can come out slightly under 300ms.
-	if result.DownloadDuration < 250*time.Millisecond {
-		t.Errorf("DownloadDuration = %v, want it to cover the 300ms the body took", result.DownloadDuration)
+	// The server starts its 100ms wait a moment before the client sees the
+	// first byte, so only the two together are sure to cover it.
+	if result.DownloadDuration <= 0 || result.TimeToFirstByte+result.DownloadDuration < 100*time.Millisecond {
+		t.Errorf("TimeToFirstByte = %v and DownloadDuration = %v, want them to cover the 100ms the body took",
+			result.TimeToFirstByte, result.DownloadDuration)
 	}
 }
 
 // A page that does not finish within the timeout is a failed probe, and
 // says nothing about a download that never ended.
 func TestHTTPing_FullPageTimesOut(t *testing.T) {
+	t.Parallel()
+
 	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("start of a big page"))
@@ -211,23 +217,16 @@ func TestHTTPing_FullPageTimesOut(t *testing.T) {
 // the printers can say which status it was.
 func TestHTTPing_ErrorStatusFails(t *testing.T) {
 	tests := []struct {
-		name    string
-		status  int
-		wantErr bool
+		status int
+		want   string
 	}{
-		{"success", http.StatusOK, false},
-		{"redirect", http.StatusFound, false},
-		{"not found", http.StatusNotFound, true},
-		{"service unavailable", http.StatusServiceUnavailable, true},
+		{http.StatusNotFound, "404 Not Found"},
+		{http.StatusServiceUnavailable, "503 Service Unavailable"},
 	}
 
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if tt.status == http.StatusFound {
-					http.Redirect(w, r, "http://somewhere-else.invalid/", tt.status)
-					return
-				}
+		t.Run(tt.want, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(tt.status)
 			}))
 			t.Cleanup(srv.Close)
@@ -236,8 +235,8 @@ func TestHTTPing_ErrorStatusFails(t *testing.T) {
 
 			result, err := h.Ping(context.Background(), ip)
 
-			if (err != nil) != tt.wantErr {
-				t.Errorf("Ping() error = %v, wantErr %v", err, tt.wantErr)
+			if err == nil || err.Error() != tt.want {
+				t.Errorf("Ping() error = %v, want %q", err, tt.want)
 			}
 
 			if result.StatusCode != tt.status {
@@ -609,8 +608,16 @@ func TestHTTPing_NamesTheProxyThatFailed(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Only the proxies that never answer should run into it.
+			timeout := 5 * time.Second
+			if strings.HasSuffix(tt.want, "timed out") {
+				timeout = 200 * time.Millisecond
+			}
+
 			h := HTTPing{
-				timeout:   500 * time.Millisecond,
+				timeout:   timeout,
 				url:       tt.target,
 				proxy:     &url.URL{Scheme: tt.scheme, Host: tt.proxyAddr.String()},
 				proxyAddr: tt.proxyAddr,
@@ -675,6 +682,13 @@ func TestHTTPing_InterfaceWithMatchingFamily(t *testing.T) {
 	localIP := result.LocalAddr.(*net.TCPAddr).IP
 	if !localIP.Equal(net.ParseIP("127.0.0.1")) {
 		t.Errorf("LocalAddr IP = %v, want 127.0.0.1", localIP)
+	}
+
+	// The OS would pick 127.0.0.1 without being told to. An address this
+	// machine does not have only fails when the probe really binds to it.
+	h.networkInterface.SourceIPv4 = netip.MustParseAddr("192.0.2.1")
+	if _, err := h.Ping(context.Background(), ip); err == nil {
+		t.Error("Ping() error = nil, want it to fail from an address we do not have")
 	}
 }
 

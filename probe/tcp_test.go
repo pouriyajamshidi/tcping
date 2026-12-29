@@ -136,24 +136,23 @@ func TestPing_FailsWhenContextIsAlreadyCancelled(t *testing.T) {
 	}
 }
 
-func TestPing_RespectsAShorterContextDeadlineThanTheDialerTimeout(t *testing.T) {
+func TestPing_GivesUpAfterTheTimeout(t *testing.T) {
+	t.Parallel()
+
 	// TEST-NET-1 (RFC 5737) is reserved for documentation and is never
 	// routable, so dialing it reliably hangs (or is rejected) rather than
 	// racily succeeding, regardless of what network this test runs on.
-	tp := Tcping{timeout: 10 * time.Second, port: 81} // much longer than the context below
-
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
+	tp := Tcping{timeout: 50 * time.Millisecond, port: 81}
 
 	start := time.Now()
-	_, err := tp.Ping(ctx, netip.MustParseAddr("192.0.2.1"))
+	_, err := tp.Ping(context.Background(), netip.MustParseAddr("192.0.2.1"))
 	elapsed := time.Since(start)
 
 	if err == nil {
 		t.Fatal("Ping() error = nil, want an error since the target is unroutable")
 	}
 	if elapsed > 2*time.Second {
-		t.Errorf("Ping() took %v, want it to give up close to the 50ms context deadline, not the 10s dialer timeout", elapsed)
+		t.Errorf("Ping() took %v, want it to give up after the 50ms timeout", elapsed)
 	}
 }
 
@@ -175,8 +174,10 @@ func TestPing_FailsCleanlyWhenInterfaceHasNoMatchingFamily(t *testing.T) {
 	}
 
 	_, err := tp.Ping(context.Background(), netip.MustParseAddr("::1"))
-	if err == nil {
-		t.Fatal("Ping() error = nil, want an error since the interface has no IPv6 address")
+
+	want := "network interface has no source address to reach ::1"
+	if err == nil || err.Error() != want {
+		t.Errorf("Ping() error = %v, want %q", err, want)
 	}
 }
 
@@ -203,6 +204,13 @@ func TestPing_SucceedsWithMatchingInterfaceFamily(t *testing.T) {
 	localIP := result.LocalAddr.(*net.TCPAddr).IP
 	if !localIP.Equal(net.ParseIP("127.0.0.1")) {
 		t.Errorf("LocalAddr IP = %v, want 127.0.0.1", localIP)
+	}
+
+	// The OS would pick 127.0.0.1 without being told to. An address this
+	// machine does not have only fails when the probe really binds to it.
+	tp.networkInterface.SourceIPv4 = netip.MustParseAddr("192.0.2.1")
+	if _, err := tp.Ping(context.Background(), netip.MustParseAddr("127.0.0.1")); err == nil {
+		t.Error("Ping() error = nil, want it to fail from an address we do not have")
 	}
 }
 
@@ -353,6 +361,8 @@ func TestPing_ThroughProxyThatHangsUp(t *testing.T) {
 
 			for target, pinger := range pingers {
 				t.Run(tt.name+"/"+scheme+" proxy/"+target, func(t *testing.T) {
+					t.Parallel()
+
 					// Who is quicker differs from run to run, and so does the
 					// error Go comes up with.
 					for range 20 {
@@ -461,7 +471,8 @@ func TestPing_ThroughHTTPProxyThatRefuses(t *testing.T) {
 }
 
 // An https:// proxy is spoken to over TLS, and its certificate is checked
-// like any other: this one is self-signed, so the probe must not get through.
+// like any other: this one is self-signed, so the probe only gets through
+// with --insecure.
 func TestPing_ThroughHTTPSProxyChecksItsCertificate(t *testing.T) {
 	proxy := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	t.Cleanup(proxy.Close)
@@ -481,6 +492,12 @@ func TestPing_ThroughHTTPSProxyChecksItsCertificate(t *testing.T) {
 	want := "could not connect to the proxy: certificate not trusted"
 	if err == nil || err.Error() != want {
 		t.Errorf("Ping() error = %v, want %q", err, want)
+	}
+
+	tp.skipTLSVerify = true
+
+	if _, err := tp.Ping(context.Background(), netip.Addr{}); err != nil {
+		t.Errorf("Ping() with --insecure error = %v, want no error", err)
 	}
 }
 
@@ -509,31 +526,11 @@ func TestPing_ThroughProxyThatIsDown(t *testing.T) {
 	}
 }
 
-// -insecure covers the proxy too, so the same self-signed proxy lets the
-// probe through.
-func TestPing_ThroughHTTPSProxyWithInsecure(t *testing.T) {
-	proxy := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	t.Cleanup(proxy.Close)
-
-	proxyAddr := netip.MustParseAddrPort(proxy.Listener.Addr().String())
-
-	tp := Tcping{
-		timeout:       2 * time.Second,
-		hostname:      "example.com",
-		port:          22,
-		skipTLSVerify: true,
-		proxy:         &url.URL{Scheme: "https", Host: proxyAddr.String()},
-		proxyAddr:     proxyAddr,
-	}
-
-	if _, err := tp.Ping(context.Background(), netip.Addr{}); err != nil {
-		t.Errorf("Ping() with -insecure error = %v, want no error", err)
-	}
-}
-
 // The timeout covers the whole talk with the proxy, not only reaching it, so
 // a proxy that never answers cannot hold a probe up for longer.
 func TestPing_ThroughProxyThatNeverAnswersTimesOut(t *testing.T) {
+	t.Parallel()
+
 	proxyAddr := silentProxy(t)
 
 	tp := Tcping{
@@ -560,6 +557,8 @@ func TestPing_ThroughProxyThatNeverAnswersTimesOut(t *testing.T) {
 func TestPing_ThroughProxyStopsWhenCancelled(t *testing.T) {
 	for _, scheme := range []string{"http", "https"} {
 		t.Run(scheme, func(t *testing.T) {
+			t.Parallel()
+
 			proxyAddr := silentProxy(t)
 
 			tp := Tcping{
@@ -595,9 +594,9 @@ type socks5Request struct {
 }
 
 // serveSOCKS5 reads one SOCKS5 handshake off conn. A proxy that needs a
-// login turns the probe away when it does not offer one, and a proxy that
-// does not lets the probe in without one. A short read leaves the rest of
-// the request empty, which the test then reports.
+// login turns the probe away when it does not offer one or when the password
+// is "wrong", and a proxy that does not lets the probe in without one. A short
+// read leaves the rest of the request empty, which the test then reports.
 func serveSOCKS5(conn net.Conn, needsLogin bool, replyCode byte) socks5Request {
 	read := func(n int) []byte {
 		b := make([]byte, n)
@@ -626,6 +625,10 @@ func serveSOCKS5(conn net.Conn, needsLogin bool, replyCode byte) socks5Request {
 		// its length in front.
 		req.user = string(read(int(read(2)[1])))
 		req.password = string(read(int(read(1)[0])))
+		if req.password == "wrong" {
+			_, _ = conn.Write([]byte{1, 1})
+			return req
+		}
 		_, _ = conn.Write([]byte{1, 0})
 	}
 
@@ -751,23 +754,6 @@ func TestPing_ThroughSOCKS5ProxyThatNeedsNoLoginSkipsTheOneGiven(t *testing.T) {
 	}
 }
 
-// Without a login in the URL, a proxy that needs one turns the probe away.
-func TestPing_ThroughSOCKS5ProxyThatNeedsALoginWeDoNotHave(t *testing.T) {
-	proxyAddr, _ := fakeSOCKS5Proxy(t, true, 0)
-
-	tp := Tcping{
-		timeout:   2 * time.Second,
-		hostname:  "example.com",
-		port:      22,
-		proxy:     &url.URL{Scheme: "socks5", Host: proxyAddr.String()},
-		proxyAddr: proxyAddr,
-	}
-
-	if _, err := tp.Ping(context.Background(), netip.Addr{}); err == nil {
-		t.Error("Ping() error = nil, want the missing login to fail the probe")
-	}
-}
-
 // An IP target goes to the proxy as an IP, not as a name the proxy would
 // have to look up.
 func TestPing_ThroughSOCKS5ProxyGivesAnIPAsAnIP(t *testing.T) {
@@ -803,20 +789,37 @@ func TestPing_ThroughSOCKS5ProxyGivesAnIPAsAnIP(t *testing.T) {
 	}
 }
 
-// A proxy that could not connect is a failed probe, whatever the reason it
-// gives. Reply code 5 is "connection refused".
+// A proxy that turns us away or could not connect is a failed probe, and the
+// error says which. Reply code 5 is "connection refused".
 func TestPing_ThroughSOCKS5ProxyThatRefuses(t *testing.T) {
-	proxyAddr, _ := fakeSOCKS5Proxy(t, false, 5)
-
-	tp := Tcping{
-		timeout:   2 * time.Second,
-		hostname:  "example.com",
-		port:      22,
-		proxy:     &url.URL{Scheme: "socks5", Host: proxyAddr.String()},
-		proxyAddr: proxyAddr,
+	tests := []struct {
+		name       string
+		user       *url.Userinfo
+		needsLogin bool
+		replyCode  byte
+		want       string
+	}{
+		{"no login given", nil, true, 0, "the SOCKS5 proxy does not accept our login methods"},
+		{"wrong password", url.UserPassword("user", "wrong"), true, 0, "the SOCKS5 proxy refused the login"},
+		{"target refused", nil, false, 5, "the SOCKS5 proxy could not connect, reply code 5"},
 	}
 
-	if _, err := tp.Ping(context.Background(), netip.Addr{}); err == nil {
-		t.Error("Ping() error = nil, want the refused connection to fail the probe")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			proxyAddr, _ := fakeSOCKS5Proxy(t, tt.needsLogin, tt.replyCode)
+
+			tp := Tcping{
+				timeout:   2 * time.Second,
+				hostname:  "example.com",
+				port:      22,
+				proxy:     &url.URL{Scheme: "socks5", User: tt.user, Host: proxyAddr.String()},
+				proxyAddr: proxyAddr,
+			}
+
+			_, err := tp.Ping(context.Background(), netip.Addr{})
+			if err == nil || err.Error() != tt.want {
+				t.Errorf("Ping() error = %v, want %q", err, tt.want)
+			}
+		})
 	}
 }

@@ -121,8 +121,8 @@ func TestUDPPing_SucceedsAgainstAnEchoServer(t *testing.T) {
 	if !result.Echoed {
 		t.Error("result.Echoed = false, want true since the reply carried our payload back")
 	}
-	if result.ReplySize == 0 {
-		t.Error("result.ReplySize = 0, want the size of the reply")
+	if result.ReplySize != 1 {
+		t.Errorf("result.ReplySize = %d, want 1 since the first probe sends just \"1\"", result.ReplySize)
 	}
 	if result.LocalAddr == nil {
 		t.Error("result.LocalAddr = nil, want the local address used for the probe")
@@ -164,6 +164,8 @@ func TestUDPPing_ReportsRejectedAgainstAClosedPort(t *testing.T) {
 // Silence is not a refusal: the port may well be open and simply not
 // answering, so the probe must not claim it was rejected.
 func TestUDPPing_ReportsNoReplyFromASilentListener(t *testing.T) {
+	t.Parallel()
+
 	up := UDPing{timeout: 200 * time.Millisecond, port: udpBlackholePort(t)}
 
 	result, err := up.Ping(context.Background(), netip.MustParseAddr("127.0.0.1"))
@@ -184,6 +186,8 @@ func TestUDPPing_ReportsNoReplyFromASilentListener(t *testing.T) {
 // A cancelled context has to cut the wait short, otherwise Ctrl+C would only
 // take effect after the timeout expired.
 func TestUDPPing_GivesUpWhenTheContextIsCancelled(t *testing.T) {
+	t.Parallel()
+
 	up := UDPing{timeout: 10 * time.Second, port: udpBlackholePort(t)}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
@@ -201,42 +205,25 @@ func TestUDPPing_GivesUpWhenTheContextIsCancelled(t *testing.T) {
 	}
 }
 
-// Every probe carries its own number, so a reply can be matched to the probe
-// that asked for it.
-func TestUDPPing_NumbersEveryProbe(t *testing.T) {
-	up := NewUDPing(config.Config{Port: udpEchoServer(t, nil), Timeout: 2 * time.Second})
-
-	for i := uint64(1); i <= 3; i++ {
-		result, err := up.Ping(context.Background(), netip.MustParseAddr("127.0.0.1"))
-		if err != nil {
-			t.Fatalf("Ping() error = %v, want nil", err)
-		}
-		if up.probeNumber != i {
-			t.Errorf("probeNumber = %d, want %d", up.probeNumber, i)
-		}
-		if result.ProbeNumber != i {
-			t.Errorf("result.ProbeNumber = %d, want %d", result.ProbeNumber, i)
-		}
-	}
-}
-
 // A lost probe must not restart the count. Otherwise the server sees 1, 2, 1
 // instead of 1, 3 and nobody can tell that probe 2 never arrived.
 func TestUDPPing_KeepsCountingAfterALostProbe(t *testing.T) {
+	t.Parallel()
+
 	ip := netip.MustParseAddr("127.0.0.1")
 	echoPort := udpEchoServer(t, nil)
-	up := UDPing{timeout: 200 * time.Millisecond, port: echoPort}
+	up := UDPing{timeout: 2 * time.Second, port: echoPort}
 
 	if _, err := up.Ping(context.Background(), ip); err != nil {
 		t.Fatalf("first Ping() error = %v, want nil", err)
 	}
 
-	up.port = udpBlackholePort(t)
+	up.timeout, up.port = 200*time.Millisecond, udpBlackholePort(t)
 	if _, err := up.Ping(context.Background(), ip); err == nil {
 		t.Fatal("second Ping() error = nil, want a timeout error since nothing answered")
 	}
 
-	up.port = echoPort
+	up.timeout, up.port = 2*time.Second, echoPort
 	result, err := up.Ping(context.Background(), ip)
 	if err != nil {
 		t.Fatalf("third Ping() error = %v, want nil", err)
@@ -259,8 +246,10 @@ func TestUDPPing_FailsCleanlyWhenInterfaceHasNoMatchingFamily(t *testing.T) {
 	}
 
 	_, err := up.Ping(context.Background(), netip.MustParseAddr("::1"))
-	if err == nil {
-		t.Fatal("Ping() error = nil, want an error since the interface has no IPv6 address")
+
+	want := "network interface has no source address to reach ::1"
+	if err == nil || err.Error() != want {
+		t.Errorf("Ping() error = %v, want %q", err, want)
 	}
 }
 
@@ -284,5 +273,12 @@ func TestUDPPing_SucceedsWithMatchingInterfaceFamily(t *testing.T) {
 	localIP := result.LocalAddr.(*net.UDPAddr).IP
 	if !localIP.Equal(net.ParseIP("127.0.0.1")) {
 		t.Errorf("LocalAddr IP = %v, want 127.0.0.1", localIP)
+	}
+
+	// The OS would pick 127.0.0.1 without being told to. An address this
+	// machine does not have only fails when the probe really binds to it.
+	up.networkInterface.SourceIPv4 = netip.MustParseAddr("192.0.2.1")
+	if _, err := up.Ping(context.Background(), netip.MustParseAddr("127.0.0.1")); err == nil {
+		t.Error("Ping() error = nil, want it to fail from an address we do not have")
 	}
 }

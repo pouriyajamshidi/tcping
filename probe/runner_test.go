@@ -5,13 +5,16 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"net/url"
 	"os"
+	"slices"
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/pouriyajamshidi/tcping/v3/config"
@@ -82,9 +85,9 @@ type fakePrinter struct {
 	errorCalls          int
 	lastRetryTarget     string
 
-	// The ended downtime seen on the success calls, which is where a
-	// printer now learns of it.
-	endedDowntimes []time.Duration
+	// The statistics as they were on each success and failure call, in
+	// order.
+	probes []stats.Statistics
 }
 
 func (f *fakePrinter) PrintStart(*stats.Statistics) {
@@ -103,16 +106,14 @@ func (f *fakePrinter) PrintProbeSuccess(s *stats.Statistics) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.successCalls++
-
-	if s.EndedDowntime != 0 {
-		f.endedDowntimes = append(f.endedDowntimes, s.EndedDowntime)
-	}
+	f.probes = append(f.probes, *s)
 }
 
-func (f *fakePrinter) PrintProbeFailure(*stats.Statistics) {
+func (f *fakePrinter) PrintProbeFailure(s *stats.Statistics) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.failureCalls++
+	f.probes = append(f.probes, *s)
 }
 
 func (f *fakePrinter) PrintStatistics(*stats.Statistics) {}
@@ -142,7 +143,7 @@ func (f *fakePrinter) snapshot() fakePrinter {
 		failureCalls:        f.failureCalls,
 		retryCalls:          f.retryCalls,
 		errorCalls:          f.errorCalls,
-		endedDowntimes:      f.endedDowntimes,
+		probes:              f.probes,
 	}
 }
 
@@ -175,131 +176,37 @@ func newTestResolver(t *testing.T, dnsServer string, timeout time.Duration) *dns
 
 // --- handleProbeFailure -------------------------------------------------
 
-func TestHandleProbeFailure_FirstFailureRecordsCounters(t *testing.T) {
-	p, _ := newTestRunner(nil, config.Config{})
-	now := time.Now()
-
-	p.handleProbeFailure(now, Result{}, errConnRefused)
-
-	s := p.statistics
-	if s.TotalUnsuccessfulProbes != 1 || s.OngoingUnsuccessfulProbes != 1 {
-		t.Fatalf("got TotalUnsuccessfulProbes=%d OngoingUnsuccessfulProbes=%d, want all 1",
-			s.TotalUnsuccessfulProbes, s.OngoingUnsuccessfulProbes)
-	}
-	if !s.LastProbeHadFailed {
-		t.Error("LastProbeHadFailed = false, want true")
-	}
-	if !s.StartOfDowntime.Equal(now) {
-		t.Errorf("StartOfDowntime = %v, want %v", s.StartOfDowntime, now)
-	}
-	if !s.LastUnsuccessfulProbe.Equal(now) {
-		t.Errorf("LastUnsuccessfulProbe = %v, want %v", s.LastUnsuccessfulProbe, now)
-	}
-}
-
-func TestHandleProbeFailure_EndsOngoingUptimeStreak(t *testing.T) {
-	p, _ := newTestRunner(nil, config.Config{})
-	start := time.Now()
-	p.statistics.StartOfUptime = start
-	p.statistics.OngoingSuccessfulProbes = 5
-
-	failAt := start.Add(100 * time.Millisecond)
-	p.handleProbeFailure(failAt, Result{}, errConnRefused)
-
-	s := p.statistics
-	if s.OngoingSuccessfulProbes != 0 {
-		t.Errorf("OngoingSuccessfulProbes = %d, want 0", s.OngoingSuccessfulProbes)
-	}
-	if s.TotalUptime != 100*time.Millisecond || s.EndedUptime != 100*time.Millisecond {
-		t.Errorf("TotalUptime=%v EndedUptime=%v, want both 100ms", s.TotalUptime, s.EndedUptime)
-	}
-	if s.LongestUptime.Duration != 100*time.Millisecond || !s.LongestUptime.Start.Equal(start) {
-		t.Errorf("LongestUptime = %+v, want Duration=100ms Start=%v", s.LongestUptime, start)
-	}
-}
-
-// The very first probe ever has no prior uptime streak to report (the
-// target's status before this point was simply unknown), so failing on it
-// must not report a bogus "after 0s of uptime" (or worse, garbage) period.
-func TestHandleProbeFailure_FirstEverFailureDoesNotPrintUptime(t *testing.T) {
-	p, _ := newTestRunner(nil, config.Config{})
-
-	p.handleProbeFailure(time.Now(), Result{}, errConnRefused)
-
-	if p.statistics.EndedUptime != 0 {
-		t.Errorf("EndedUptime = %v, want 0 (no uptime streak ever started)", p.statistics.EndedUptime)
-	}
-}
-
-// Consecutive failures are the same, single downtime streak - the
-// "after X of uptime" period should only ever be reported once, at the moment
-// uptime ends, not repeated on every subsequent failed probe.
-func TestHandleProbeFailure_ConsecutiveFailuresDoNotReprintUptime(t *testing.T) {
-	p, _ := newTestRunner(nil, config.Config{})
-	start := time.Now()
-	p.statistics.StartOfUptime = start
-
-	p.handleProbeFailure(start.Add(50*time.Millisecond), Result{}, errConnRefused)
-	if p.statistics.EndedUptime == 0 {
-		t.Error("EndedUptime = 0 on the failure that ended the uptime, want it filled in")
-	}
-
-	// Run returns these to zero before every probe, so the second failure
-	// starts from a clean slate the way a real one does.
-	p.statistics.EndedUptime = 0
-
-	p.handleProbeFailure(start.Add(100*time.Millisecond), Result{}, errConnRefused)
-	if p.statistics.EndedUptime != 0 {
-		t.Errorf("EndedUptime = %v on a second consecutive failure, want 0", p.statistics.EndedUptime)
-	}
-}
-
-func TestHandleProbeFailure_ConsecutiveFailuresDoNotDoubleCountDowntime(t *testing.T) {
-	p, _ := newTestRunner(nil, config.Config{})
-	first := time.Now()
-	second := first.Add(50 * time.Millisecond)
-
-	p.handleProbeFailure(first, Result{}, errConnRefused)
-	p.handleProbeFailure(second, Result{}, errConnRefused)
-
-	s := p.statistics
-	if s.OngoingUnsuccessfulProbes != 2 {
-		t.Errorf("OngoingUnsuccessfulProbes = %d, want 2", s.OngoingUnsuccessfulProbes)
-	}
-	// StartOfDowntime should stay pinned to the first failure in the streak.
-	if !s.StartOfDowntime.Equal(first) {
-		t.Errorf("StartOfDowntime = %v, want %v (unchanged after 2nd failure)", s.StartOfDowntime, first)
-	}
-}
-
+// With -I we know which address a failed probe went out from. Through a
+// proxy, that is the one that reaches the proxy.
 func TestHandleProbeFailure_UsesConfiguredInterfaceAddress(t *testing.T) {
-	cfg := config.Config{
-		NetworkInterface: nic.NetworkInterface{
-			Use:        true,
-			SourceIPv4: netip.MustParseAddr("10.0.0.5"),
-		},
+	tests := []struct {
+		name string
+		ip   netip.Addr
+		cfg  config.Config
+	}{
+		{"direct", netip.MustParseAddr("93.184.216.34"), config.Config{}},
+		{"through a proxy", netip.Addr{}, config.Config{
+			Proxy:     &url.URL{Scheme: "http", Host: "proxy.example.com:3128"},
+			ProxyAddr: netip.MustParseAddrPort("192.0.2.1:3128"),
+		}},
 	}
-	p, _ := newTestRunner(nil, cfg)
-	p.statistics.IP = netip.MustParseAddr("93.184.216.34") // an IPv4 target
 
-	p.handleProbeFailure(time.Now(), Result{}, errConnRefused)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.cfg.NetworkInterface = nic.NetworkInterface{
+				Use:        true,
+				SourceIPv4: netip.MustParseAddr("10.0.0.5"),
+			}
+			p, _ := newTestRunner(nil, tt.cfg)
+			p.statistics.IP = tt.ip
 
-	// The port is not known, so it is left out rather than shown as 0.
-	if got := p.statistics.SourceAddr(); got != "10.0.0.5" {
-		t.Errorf("SourceAddr() = %q, want 10.0.0.5", got)
-	}
-}
+			p.handleProbeFailure(time.Now(), Result{}, errConnRefused)
 
-func TestHandleProbeFailure_ForgetsTheLastSourceAddress(t *testing.T) {
-	p, _ := newTestRunner(nil, config.Config{})
-	p.handleProbeSuccess(time.Now(), time.Millisecond, Result{
-		LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 4321},
-	})
-
-	p.handleProbeFailure(time.Now(), Result{}, errConnRefused)
-
-	if got := p.statistics.SourceAddr(); got != "" {
-		t.Errorf("SourceAddr() = %q after a failed probe, want empty", got)
+			// The port is not known, so it is left out rather than shown as 0.
+			if got := p.statistics.SourceAddr(); got != "10.0.0.5" {
+				t.Errorf("SourceAddr() = %q, want 10.0.0.5", got)
+			}
+		})
 	}
 }
 
@@ -349,7 +256,6 @@ func TestFailureReason(t *testing.T) {
 			err:  errors.New("network interface has no source address to reach 192.0.2.1"),
 			want: "network interface has no source address to reach 192.0.2.1",
 		},
-		{name: "an HTTP status", err: errors.New("404 Not Found"), want: "404 Not Found"},
 	}
 
 	for _, tt := range tests {
@@ -361,128 +267,7 @@ func TestFailureReason(t *testing.T) {
 	}
 }
 
-func TestHandleProbeFailure_KeepsTheReasonUntilASuccess(t *testing.T) {
-	p, _ := newTestRunner(nil, config.Config{})
-
-	p.handleProbeFailure(time.Now(), Result{}, errConnRefused)
-	if got := p.statistics.FailureReason; got != "connection refused" {
-		t.Errorf("FailureReason = %q after a refused probe, want %q", got, "connection refused")
-	}
-
-	p.handleProbeSuccess(time.Now(), time.Millisecond, Result{})
-	if got := p.statistics.FailureReason; got != "" {
-		t.Errorf("FailureReason = %q after a successful probe, want empty", got)
-	}
-}
-
-// --- handleProbeSuccess --------------------------------------------------
-
-func TestHandleProbeSuccess_RecordsRTTAndCounters(t *testing.T) {
-	p, _ := newTestRunner(nil, config.Config{})
-	now := time.Now()
-	localAddr := &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 4321}
-
-	p.handleProbeSuccess(now, 15*time.Millisecond, Result{LocalAddr: localAddr})
-
-	s := p.statistics
-	if s.LatestRTT != 15 {
-		t.Errorf("LatestRTT = %v, want 15", s.LatestRTT)
-	}
-	if s.TotalSuccessfulProbes == 0 {
-		t.Error("TotalSuccessfulProbes = 0, want at least 1")
-	}
-	if s.RTTResults.Min != 15 || s.RTTResults.Max != 15 || s.RTTResults.Average != 15 {
-		t.Errorf("RTTResults = %+v, want Min=Max=Average=15", s.RTTResults)
-	}
-	if s.LocalAddr != localAddr {
-		t.Errorf("LocalAddr = %v, want %v", s.LocalAddr, localAddr)
-	}
-	if s.TotalSuccessfulProbes != 1 || s.OngoingSuccessfulProbes != 1 {
-		t.Errorf("got TotalSuccessfulProbes=%d OngoingSuccessfulProbes=%d, want all 1",
-			s.TotalSuccessfulProbes, s.OngoingSuccessfulProbes)
-	}
-	if !s.StartOfUptime.Equal(now) {
-		t.Errorf("StartOfUptime = %v, want %v", s.StartOfUptime, now)
-	}
-}
-
-func TestHandleProbeSuccess_EndsOngoingDowntimeStreak(t *testing.T) {
-	p, _ := newTestRunner(nil, config.Config{})
-	start := time.Now()
-	p.statistics.LastProbeHadFailed = true
-	p.statistics.StartOfDowntime = start
-	p.statistics.OngoingUnsuccessfulProbes = 3
-
-	upAt := start.Add(50 * time.Millisecond)
-	p.handleProbeSuccess(upAt, time.Millisecond, Result{})
-
-	s := p.statistics
-	if s.LastProbeHadFailed {
-		t.Error("LastProbeHadFailed = true, want false")
-	}
-	if s.TotalDowntime != 50*time.Millisecond || s.EndedDowntime != 50*time.Millisecond {
-		t.Errorf("TotalDowntime=%v EndedDowntime=%v, want both 50ms", s.TotalDowntime, s.EndedDowntime)
-	}
-	if s.LongestDowntime.Duration != 50*time.Millisecond {
-		t.Errorf("LongestDowntime.Duration = %v, want 50ms", s.LongestDowntime.Duration)
-	}
-	if !s.StartOfUptime.Equal(upAt) {
-		t.Errorf("StartOfUptime = %v, want %v", s.StartOfUptime, upAt)
-	}
-}
-
-func TestHandleProbeSuccess_OngoingUptimeDoesNotReprintDowntime(t *testing.T) {
-	p, _ := newTestRunner(nil, config.Config{})
-	start := time.Now()
-	p.statistics.StartOfUptime = start
-
-	p.handleProbeSuccess(start.Add(time.Millisecond), time.Millisecond, Result{})
-	p.handleProbeSuccess(start.Add(2*time.Millisecond), time.Millisecond, Result{})
-
-	if p.statistics.EndedDowntime != 0 {
-		t.Errorf("EndedDowntime = %v, want 0 (never went down)", p.statistics.EndedDowntime)
-	}
-
-	if p.statistics.OngoingSuccessfulProbes != 2 {
-		t.Errorf("OngoingSuccessfulProbes = %d, want 2", p.statistics.OngoingSuccessfulProbes)
-	}
-}
-
 // --- finalizeStatistics ---------------------------------------------------
-
-func TestFinalizeStatistics_WhileDownAccruesRemainingDowntime(t *testing.T) {
-	p, _ := newTestRunner(nil, config.Config{})
-	p.statistics.LastProbeHadFailed = true
-	p.statistics.StartOfDowntime = time.Now().Add(-50 * time.Millisecond)
-
-	p.finalizeStatistics()
-
-	s := p.statistics
-	if s.EndTime.IsZero() {
-		t.Fatal("EndTime was not set")
-	}
-	if s.TotalDowntime < 50*time.Millisecond {
-		t.Errorf("TotalDowntime = %v, want at least 50ms", s.TotalDowntime)
-	}
-	if s.LongestDowntime.Duration != s.TotalDowntime {
-		t.Errorf("LongestDowntime.Duration = %v, want %v", s.LongestDowntime.Duration, s.TotalDowntime)
-	}
-}
-
-func TestFinalizeStatistics_WhileUpAccruesRemainingUptime(t *testing.T) {
-	p, _ := newTestRunner(nil, config.Config{})
-	p.statistics.StartOfUptime = time.Now().Add(-50 * time.Millisecond)
-
-	p.finalizeStatistics()
-
-	s := p.statistics
-	if s.TotalUptime < 50*time.Millisecond {
-		t.Errorf("TotalUptime = %v, want at least 50ms", s.TotalUptime)
-	}
-	if s.LongestUptime.Duration != s.TotalUptime {
-		t.Errorf("LongestUptime.Duration = %v, want %v", s.LongestUptime.Duration, s.TotalUptime)
-	}
-}
 
 func TestFinalizeStatistics_NoProbesYetIsANoop(t *testing.T) {
 	p, _ := newTestRunner(nil, config.Config{})
@@ -501,411 +286,352 @@ func TestFinalizeStatistics_NoProbesYetIsANoop(t *testing.T) {
 
 // --- Run -----------------------------------------------------------------
 
+// The probe made right at the start counts like any other, so -c 1 is one
+// probe, not two.
 func TestRun_StopsAfterProbesBeforeQuit(t *testing.T) {
-	pinger := alwaysSucceeds()
-	cfg := config.Config{
-		IntervalBetweenProbes: 5 * time.Millisecond,
-		ProbesBeforeQuit:      3,
-	}
-	p, printer := newTestRunner(pinger, cfg)
+	for _, count := range []uint{1, 3} {
+		t.Run(fmt.Sprintf("-c %d", count), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				pinger := alwaysSucceeds()
+				p, printer := newTestRunner(pinger, config.Config{
+					IntervalBetweenProbes: time.Second,
+					ProbesBeforeQuit:      count,
+				})
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
+				p.Run(t.Context())
 
-	p.Run(ctx)
+				if got := pinger.calls(); got != int(count) {
+					t.Errorf("Ping called %d times, want %d", got, count)
+				}
 
-	if got := pinger.calls(); got != 3 {
-		t.Errorf("Ping called %d times, want 3", got)
-	}
-	if p.statistics.TotalSuccessfulProbes != 3 {
-		t.Errorf("TotalSuccessfulProbes = %d, want 3", p.statistics.TotalSuccessfulProbes)
-	}
-
-	snap := printer.snapshot()
-	if snap.startCalls != 1 {
-		t.Errorf("PrintStart called %d times, want 1", snap.startCalls)
-	}
-	if snap.nameResolutionCalls != 0 {
-		t.Errorf("PrintNameResolutionDuration called %d times, want 0 (no retry-resolve happened)", snap.nameResolutionCalls)
-	}
-	if snap.successCalls != 3 {
-		t.Errorf("PrintProbeSuccess called %d times, want 3", snap.successCalls)
+				snap := printer.snapshot()
+				if snap.startCalls != 1 {
+					t.Errorf("PrintStart called %d times, want 1", snap.startCalls)
+				}
+				if snap.successCalls != int(count) {
+					t.Errorf("PrintProbeSuccess called %d times, want %d", snap.successCalls, count)
+				}
+			})
+		})
 	}
 }
 
-// PrintNameResolutionDuration is only about retry-resolve (PrintStart and the
-// probes report the other lookups), so a successful retry must print it and
-// update Statistics.NameResolutionDuration.
-func TestRun_PrintsNameResolutionDurationOnSuccessfulRetryResolve(t *testing.T) {
-	pinger := alwaysFails()
-	cfg := config.Config{
-		IntervalBetweenProbes:      5 * time.Millisecond,
-		ProbesBeforeQuit:           2,
-		RetryResolveAfterNFailures: 1,
-		// A literal IP resolves without touching the network.
-		Resolver: newTestResolver(t, "", time.Second),
-	}
-	p, printer := newTestRunner(pinger, cfg)
-	p.statistics.Hostname = "127.0.0.1"
+// The first probe goes out right away and the rest on the interval, so a run
+// cancelled after 2.5 seconds has probed at 0, 1 and 2 seconds.
+func TestRun_ProbesOnTheIntervalUntilCancelled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pinger := alwaysSucceeds()
+		p, _ := newTestRunner(pinger, config.Config{IntervalBetweenProbes: time.Second})
 
-	p.Run(context.Background())
-
-	if got := printer.snapshot().nameResolutionCalls; got != 1 {
-		t.Errorf("PrintNameResolutionDuration called %d times, want 1", got)
-	}
-	if p.statistics.NameResolutionDuration < 0 {
-		t.Errorf("NameResolutionDuration = %v, want >= 0", p.statistics.NameResolutionDuration)
-	}
-}
-
-// A failed retry-resolve has no successful resolution to report a duration
-// for - PrintError already covers it.
-func TestRun_DoesNotPrintNameResolutionDurationOnFailedRetryResolve(t *testing.T) {
-	pinger := alwaysFails()
-	cfg := config.Config{
-		IntervalBetweenProbes:      5 * time.Millisecond,
-		ProbesBeforeQuit:           2,
-		RetryResolveAfterNFailures: 1,
-		Resolver:                   newTestResolver(t, udpBlackhole(t, nil).String(), 200*time.Millisecond),
-	}
-	p, printer := newTestRunner(pinger, cfg)
-	p.statistics.Hostname = "example.com"
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	p.Run(ctx)
-
-	snap := printer.snapshot()
-	if snap.nameResolutionCalls != 0 {
-		t.Errorf("PrintNameResolutionDuration called %d times, want 0 (retry-resolve failed)", snap.nameResolutionCalls)
-	}
-	if snap.errorCalls != 1 {
-		t.Errorf("PrintError called %d times, want 1", snap.errorCalls)
-	}
-	if p.statistics.FailedHostnameLookups != 1 {
-		t.Errorf("FailedHostnameLookups = %d, want 1", p.statistics.FailedHostnameLookups)
-	}
-}
-
-// A failed lookup before a probe is counted, so it can reach the outputs
-// and not only the terminal. The probe still runs against the old address.
-func TestRun_ResolveEveryProbe_CountsFailedLookups(t *testing.T) {
-	pinger := alwaysSucceeds()
-	cfg := config.Config{
-		IntervalBetweenProbes: 5 * time.Millisecond,
-		ProbesBeforeQuit:      2,
-		ResolveEveryProbe:     true,
-		Resolver:              newTestResolver(t, udpBlackhole(t, nil).String(), 200*time.Millisecond),
-	}
-	p, printer := newTestRunner(pinger, cfg)
-	p.statistics.Hostname = "example.com"
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	p.Run(ctx)
-
-	if p.statistics.FailedHostnameLookups != 2 {
-		t.Errorf("FailedHostnameLookups = %d, want 2 (one per probe)", p.statistics.FailedHostnameLookups)
-	}
-	if got := pinger.calls(); got != 2 {
-		t.Errorf("Ping called %d times, want 2 (a failed lookup does not skip the probe)", got)
-	}
-	if got := printer.snapshot().errorCalls; got != 2 {
-		t.Errorf("PrintError called %d times, want 2", got)
-	}
-}
-
-func TestRun_StopsOnContextCancellation(t *testing.T) {
-	pinger := alwaysSucceeds()
-	cfg := config.Config{
-		IntervalBetweenProbes: 5 * time.Millisecond,
-		// ProbesBeforeQuit left at 0: run until ctx is done.
-	}
-	p, _ := newTestRunner(pinger, cfg)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Millisecond)
-	defer cancel()
-
-	done := make(chan struct{})
-	go func() {
+		ctx, cancel := context.WithTimeout(t.Context(), 2500*time.Millisecond)
+		defer cancel()
 		p.Run(ctx)
-		close(done)
-	}()
 
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("Run() did not return after its context was cancelled")
-	}
-
-	if pinger.calls() == 0 {
-		t.Error("Ping was never called before the context expired")
-	}
-	if !p.statistics.EndTime.After(p.statistics.StartTime) {
-		t.Error("finalizeStatistics does not appear to have run: EndTime is not after StartTime")
-	}
-}
-
-func TestRun_TracksDowntimeThenRecovery(t *testing.T) {
-	pinger := &fakePinger{outcomeFn: func(call int) (Result, error) {
-		if call < 2 {
-			return Result{}, errConnRefused
+		if got := pinger.calls(); got != 3 {
+			t.Errorf("Ping called %d times, want 3", got)
 		}
-		return Result{}, nil
-	}}
-	cfg := config.Config{
-		IntervalBetweenProbes: 5 * time.Millisecond,
-		ProbesBeforeQuit:      3,
-	}
-	p, printer := newTestRunner(pinger, cfg)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	p.Run(ctx)
-
-	s := p.statistics
-	if s.TotalUnsuccessfulProbes != 2 || s.TotalSuccessfulProbes != 1 {
-		t.Errorf("TotalUnsuccessfulProbes=%d TotalSuccessfulProbes=%d, want 2 and 1", s.TotalUnsuccessfulProbes, s.TotalSuccessfulProbes)
-	}
-	if s.LastProbeHadFailed {
-		t.Error("LastProbeHadFailed = true, want false after recovering")
-	}
-	if s.TotalDowntime <= 0 {
-		t.Error("TotalDowntime should be greater than 0 after two failed probes")
-	}
-
-	snap := printer.snapshot()
-	if snap.failureCalls != 2 {
-		t.Errorf("PrintProbeFailure called %d times, want 2", snap.failureCalls)
-	}
-	// The probe that recovered is the one that carries the outage's length.
-	if len(snap.endedDowntimes) != 1 {
-		t.Errorf("%d probes carried an ended downtime, want 1", len(snap.endedDowntimes))
-	}
-}
-
-func TestRun_RetriesHostnameResolutionAfterNFailures(t *testing.T) {
-	pinger := alwaysFails()
-	cfg := config.Config{
-		IntervalBetweenProbes:      5 * time.Millisecond,
-		ProbesBeforeQuit:           3,
-		RetryResolveAfterNFailures: 2,
-		// A literal IP resolves without touching the network.
-		Resolver: newTestResolver(t, "", time.Second),
-	}
-	p, printer := newTestRunner(pinger, cfg)
-	p.statistics.Hostname = "127.0.0.1"
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	p.Run(ctx)
-
-	if p.statistics.RetriedHostnameLookups != 1 {
-		t.Errorf("RetriedHostnameLookups = %d, want 1", p.statistics.RetriedHostnameLookups)
-	}
-	if p.statistics.ResolvedThisProbe {
-		t.Error("ResolvedThisProbe = true, want false (failure-triggered retry, not ResolveEveryProbe)")
-	}
-
-	snap := printer.snapshot()
-	if snap.retryCalls != 1 {
-		t.Errorf("PrintRetryingToResolve called %d times, want 1", snap.retryCalls)
-	}
-	if snap.errorCalls != 0 {
-		t.Errorf("PrintError called %d times, want 0 (resolving a literal IP should not fail)", snap.errorCalls)
-	}
-	if printer.lastRetryTarget != "127.0.0.1" {
-		t.Errorf("PrintRetryingToResolve hostname = %q, want %q", printer.lastRetryTarget, "127.0.0.1")
-	}
-}
-
-// --- ResolveEveryProbe ------------------------------------------------
-
-func TestRun_ResolveEveryProbe_ResolvesBeforeEachProbe(t *testing.T) {
-	pinger := alwaysSucceeds()
-	cfg := config.Config{
-		IntervalBetweenProbes: 5 * time.Millisecond,
-		ProbesBeforeQuit:      3,
-		ResolveEveryProbe:     true,
-		// A literal IP resolves without touching the network.
-		Resolver: newTestResolver(t, "", time.Second),
-	}
-	p, printer := newTestRunner(pinger, cfg)
-	p.statistics.Hostname = "127.0.0.1"
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	p.Run(ctx)
-
-	if p.statistics.RetriedHostnameLookups != 0 {
-		t.Errorf("RetriedHostnameLookups = %d, want 0 (a lookup before every probe is not a retry)", p.statistics.RetriedHostnameLookups)
-	}
-	if !p.statistics.ResolvedThisProbe {
-		t.Error("ResolvedThisProbe = false, want true (so the printers report the lookup time with the probe)")
-	}
-
-	snap := printer.snapshot()
-	if snap.nameResolutionCalls != 0 {
-		t.Errorf("PrintNameResolutionDuration called %d times, want 0 (the probe reports the lookup time)", snap.nameResolutionCalls)
-	}
-	if snap.retryCalls != 0 {
-		t.Errorf("PrintRetryingToResolve called %d times, want 0 (this isn't a failure-triggered retry)", snap.retryCalls)
-	}
-}
-
-// Resolving a literal IP target is a meaningless no-op, so it must be
-// skipped entirely rather than printing a stream of "resolved in 0.000 ms".
-func TestRun_ResolveEveryProbe_SkippedForLiteralIPTarget(t *testing.T) {
-	pinger := alwaysSucceeds()
-	cfg := config.Config{
-		IntervalBetweenProbes: 5 * time.Millisecond,
-		ProbesBeforeQuit:      2,
-		ResolveEveryProbe:     true,
-		Resolver:              newTestResolver(t, "", time.Second),
-	}
-	p, printer := newTestRunner(pinger, cfg)
-	p.statistics.DestIsIP = true
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	p.Run(ctx)
-
-	if p.statistics.RetriedHostnameLookups != 0 {
-		t.Errorf("RetriedHostnameLookups = %d, want 0 (target is a literal IP)", p.statistics.RetriedHostnameLookups)
-	}
-	if got := printer.snapshot().nameResolutionCalls; got != 0 {
-		t.Errorf("PrintNameResolutionDuration called %d times, want 0", got)
-	}
-}
-
-// ResolveEveryProbe supersedes the failure-threshold retry entirely - it
-// must not also trigger the RetryResolveAfterNFailures path.
-func TestRun_ResolveEveryProbe_TakesPrecedenceOverRetryResolve(t *testing.T) {
-	pinger := alwaysFails()
-	cfg := config.Config{
-		IntervalBetweenProbes:      5 * time.Millisecond,
-		ProbesBeforeQuit:           2,
-		ResolveEveryProbe:          true,
-		RetryResolveAfterNFailures: 1,
-		Resolver:                   newTestResolver(t, "", time.Second),
-	}
-	p, printer := newTestRunner(pinger, cfg)
-	p.statistics.Hostname = "127.0.0.1"
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	p.Run(ctx)
-
-	if p.statistics.RetriedHostnameLookups != 0 {
-		t.Errorf("RetriedHostnameLookups = %d, want 0 (the -r retry must not run)", p.statistics.RetriedHostnameLookups)
-	}
-	if got := printer.snapshot().retryCalls; got != 0 {
-		t.Errorf("PrintRetryingToResolve called %d times, want 0 (ResolveEveryProbe takes precedence)", got)
-	}
-}
-
-// A literal IP target has no hostname to look up again, however many probes
-// fail.
-func TestRun_RetryResolve_SkippedForLiteralIPTarget(t *testing.T) {
-	pinger := alwaysFails()
-	cfg := config.Config{
-		IntervalBetweenProbes:      5 * time.Millisecond,
-		ProbesBeforeQuit:           3,
-		RetryResolveAfterNFailures: 1,
-		Resolver:                   newTestResolver(t, "", time.Second),
-	}
-	p, printer := newTestRunner(pinger, cfg)
-	p.statistics.Hostname = "127.0.0.1"
-	p.statistics.DestIsIP = true
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	p.Run(ctx)
-
-	if p.statistics.RetriedHostnameLookups != 0 {
-		t.Errorf("RetriedHostnameLookups = %d, want 0 (target is a literal IP)", p.statistics.RetriedHostnameLookups)
-	}
-	if got := printer.snapshot().retryCalls; got != 0 {
-		t.Errorf("PrintRetryingToResolve called %d times, want 0 (target is a literal IP)", got)
-	}
-}
-
-// A retry-resolve that changes the target IP (including to a different
-// address family) must actually change what gets dialed on the next probe,
-// not just what gets displayed - otherwise every probe after the first
-// keeps hitting the original, possibly now-stale, address forever.
-func TestRun_RetryResolveChangesTheActualDialTarget(t *testing.T) {
-	pinger := alwaysFails()
-	cfg := config.Config{
-		IntervalBetweenProbes:      5 * time.Millisecond,
-		ProbesBeforeQuit:           3,
-		RetryResolveAfterNFailures: 1,
-		// Literal IPs resolve without touching the network.
-		Resolver: newTestResolver(t, "", time.Second),
-	}
-	p, _ := newTestRunner(pinger, cfg)
-	p.statistics.IP = netip.MustParseAddr("192.0.2.1")
-	p.statistics.Hostname = "192.0.2.2" // what retry-resolve will "resolve" to
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	p.Run(ctx)
-
-	ips := pinger.ips()
-	if len(ips) != 3 {
-		t.Fatalf("Ping was called %d times, want 3", len(ips))
-	}
-
-	want := netip.MustParseAddr("192.0.2.1")
-	if ips[0] != want {
-		t.Errorf("ips[0] = %v, want %v (the original target, before any retry)", ips[0], want)
-	}
-
-	want = netip.MustParseAddr("192.0.2.2")
-	for i, ip := range ips[1:] {
-		if ip != want {
-			t.Errorf("ips[%d] = %v, want %v (the retry-resolved target)", i+1, ip, want)
+		if got := p.statistics.EndTime.Sub(p.statistics.StartTime); got != 2500*time.Millisecond {
+			t.Errorf("the run lasted %v, want it to stop when cancelled after 2.5s", got)
 		}
+	})
+}
+
+// The app closes the channel when stdin ends, which is right away when tcping
+// runs without a terminal. The run must go on without spinning on it: a
+// spinning loop keeps the fake clock still, so this test would never end.
+func TestRun_GoesOnWhenStdinEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pinger := alwaysSucceeds()
+		p, _ := newTestRunner(pinger, config.Config{
+			IntervalBetweenProbes: time.Second,
+			ProbesBeforeQuit:      3,
+		})
+
+		requests := make(chan struct{})
+		close(requests)
+		p.summaryRequests = requests
+
+		p.Run(t.Context())
+
+		if got := pinger.calls(); got != 3 {
+			t.Errorf("Ping called %d times, want 3", got)
+		}
+	})
+}
+
+func TestRun_RecordsHowLongProbesTook(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pinger := &fakePinger{outcomeFn: func(call int) (Result, error) {
+			rtts := []time.Duration{20 * time.Millisecond, 10 * time.Millisecond, 60 * time.Millisecond}
+			time.Sleep(rtts[call])
+			return Result{}, nil
+		}}
+		p, _ := newTestRunner(pinger, config.Config{
+			IntervalBetweenProbes: time.Second,
+			ProbesBeforeQuit:      3,
+		})
+
+		p.Run(t.Context())
+
+		s := p.statistics
+		if s.LatestRTT != 60 {
+			t.Errorf("LatestRTT = %v, want 60", s.LatestRTT)
+		}
+		if s.RTTResults.Min != 10 || s.RTTResults.Max != 60 || s.RTTResults.Average != 30 {
+			t.Errorf("RTTResults = %+v, want Min=10 Max=60 Average=30", s.RTTResults)
+		}
+	})
+}
+
+// A probe goes out every second and takes half a second. The uptime or
+// downtime that just ended is reported once, by the probe that ended it, and
+// never by the first probe, as nothing is known from before it.
+func TestRun_TracksUptimeAndDowntime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		succeeds := []bool{false, true, true, false, false, true}
+		pinger := &fakePinger{outcomeFn: func(call int) (Result, error) {
+			time.Sleep(500 * time.Millisecond)
+
+			if !succeeds[call] {
+				return Result{}, errConnRefused
+			}
+			return Result{LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 12345}}, nil
+		}}
+		p, printer := newTestRunner(pinger, config.Config{
+			IntervalBetweenProbes: time.Second,
+			ProbesBeforeQuit:      6,
+		})
+
+		p.Run(t.Context())
+
+		type report struct {
+			successes, failures        uint // In a row.
+			endedUptime, endedDowntime time.Duration
+			failureReason, sourceAddr  string
+		}
+
+		want := []report{
+			{failures: 1, failureReason: "connection refused"},
+			{successes: 1, endedDowntime: time.Second, sourceAddr: "127.0.0.1:12345"},
+			{successes: 2, sourceAddr: "127.0.0.1:12345"},
+			{failures: 1, endedUptime: 2 * time.Second, failureReason: "connection refused"},
+			{failures: 2, failureReason: "connection refused"},
+			{successes: 1, endedDowntime: 2 * time.Second, sourceAddr: "127.0.0.1:12345"},
+		}
+
+		var got []report
+		for _, s := range printer.snapshot().probes {
+			got = append(got, report{
+				successes:     s.OngoingSuccessfulProbes,
+				failures:      s.OngoingUnsuccessfulProbes,
+				endedUptime:   s.EndedUptime,
+				endedDowntime: s.EndedDowntime,
+				failureReason: s.FailureReason,
+				sourceAddr:    s.SourceAddr(),
+			})
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("the probes reported\n%+v\nwant\n%+v", got, want)
+		}
+
+		s := p.statistics
+		if s.TotalSuccessfulProbes != 3 || s.TotalUnsuccessfulProbes != 3 || s.TotalOutages != 2 {
+			t.Errorf("TotalSuccessfulProbes=%d TotalUnsuccessfulProbes=%d TotalOutages=%d, want 3, 3 and 2",
+				s.TotalSuccessfulProbes, s.TotalUnsuccessfulProbes, s.TotalOutages)
+		}
+
+		// The last probe brought the target back up, and the half a second it
+		// took is uptime too.
+		if s.TotalUptime != 2500*time.Millisecond || s.TotalDowntime != 3*time.Second {
+			t.Errorf("TotalUptime=%v TotalDowntime=%v, want 2.5s and 3s", s.TotalUptime, s.TotalDowntime)
+		}
+
+		if s.LongestUptime.Duration != 2*time.Second || !s.LongestUptime.Start.Equal(s.StartTime.Add(time.Second)) {
+			t.Errorf("LongestUptime = %+v, want 2s from the second probe on", s.LongestUptime)
+		}
+		if s.LongestDowntime.Duration != 2*time.Second || !s.LongestDowntime.Start.Equal(s.StartTime.Add(3*time.Second)) {
+			t.Errorf("LongestDowntime = %+v, want 2s from the fourth probe on", s.LongestDowntime)
+		}
+
+		if !s.LastSuccessfulProbe.Equal(s.StartTime.Add(5 * time.Second)) {
+			t.Errorf("LastSuccessfulProbe = %v, want the start of the last probe", s.LastSuccessfulProbe)
+		}
+		if !s.LastUnsuccessfulProbe.Equal(s.StartTime.Add(4 * time.Second)) {
+			t.Errorf("LastUnsuccessfulProbe = %v, want the start of the fifth probe", s.LastUnsuccessfulProbe)
+		}
+	})
+}
+
+// A target that is still down when the run ends was down until the end.
+func TestRun_CountsTheDowntimeItEndsIn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, _ := newTestRunner(alwaysFails(), config.Config{IntervalBetweenProbes: time.Second})
+
+		ctx, cancel := context.WithTimeout(t.Context(), 2500*time.Millisecond)
+		defer cancel()
+		p.Run(ctx)
+
+		s := p.statistics
+		if s.TotalDowntime != 2500*time.Millisecond || s.LongestDowntime.Duration != 2500*time.Millisecond {
+			t.Errorf("TotalDowntime=%v LongestDowntime=%v, want both 2.5s", s.TotalDowntime, s.LongestDowntime.Duration)
+		}
+		if s.TotalUptime != 0 {
+			t.Errorf("TotalUptime = %v, want 0", s.TotalUptime)
+		}
+	})
+}
+
+// --- hostname lookups ---------------------------------------------------
+
+// Every probe has to go to the address the last lookup gave, not only show
+// it. Otherwise the probes keep hitting the old address forever.
+func TestRun_LooksTheHostnameUpAgain(t *testing.T) {
+	before := netip.MustParseAddr("192.0.2.1")
+	after := netip.MustParseAddr("192.0.2.2")
+
+	tests := []struct {
+		name        string
+		cfg         config.Config
+		targetIsIP  bool
+		wantIPs     []netip.Addr
+		wantRetries int
+		wantChanges int // The address the run started with is the first.
+	}{
+		{
+			name:        "-r 1",
+			cfg:         config.Config{RetryResolveAfterNFailures: 1},
+			wantIPs:     []netip.Addr{before, after, after},
+			wantRetries: 2,
+			wantChanges: 2,
+		},
+		{
+			name:        "-r 2",
+			cfg:         config.Config{RetryResolveAfterNFailures: 2},
+			wantIPs:     []netip.Addr{before, before, after, after},
+			wantRetries: 1,
+			wantChanges: 2,
+		},
+		{
+			name:        "--resolve-every-probe leaves nothing to retry",
+			cfg:         config.Config{ResolveEveryProbe: true, RetryResolveAfterNFailures: 1},
+			wantIPs:     []netip.Addr{after, after, after},
+			wantChanges: 2,
+		},
+		{
+			name:        "-r with an IP target",
+			cfg:         config.Config{RetryResolveAfterNFailures: 1},
+			targetIsIP:  true,
+			wantIPs:     []netip.Addr{before, before, before},
+			wantChanges: 1,
+		},
+		{
+			name:        "--resolve-every-probe with an IP target",
+			cfg:         config.Config{ResolveEveryProbe: true},
+			targetIsIP:  true,
+			wantIPs:     []netip.Addr{before, before, before},
+			wantChanges: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				tt.cfg.IntervalBetweenProbes = time.Second
+				tt.cfg.ProbesBeforeQuit = uint(len(tt.wantIPs))
+				tt.cfg.Resolver = newTestResolver(t, "", time.Second)
+
+				pinger := alwaysFails()
+				p, printer := newTestRunner(pinger, tt.cfg)
+				s := p.statistics
+				s.DestIsIP = tt.targetIsIP
+				s.IP = before
+				s.HostnameChanges = []stats.HostnameChange{{Addr: before}}
+				// An IP resolves to itself without touching the network.
+				s.Hostname = after.String()
+
+				p.Run(t.Context())
+
+				if got := pinger.ips(); !slices.Equal(got, tt.wantIPs) {
+					t.Errorf("probed %v, want %v", got, tt.wantIPs)
+				}
+				if len(s.HostnameChanges) != tt.wantChanges {
+					t.Errorf("HostnameChanges = %+v, want %d of them", s.HostnameChanges, tt.wantChanges)
+				}
+
+				snap := printer.snapshot()
+				if s.RetriedHostnameLookups != uint(tt.wantRetries) || snap.retryCalls != tt.wantRetries {
+					t.Errorf("RetriedHostnameLookups = %d and PrintRetryingToResolve called %d times, want both %d",
+						s.RetriedHostnameLookups, snap.retryCalls, tt.wantRetries)
+				}
+				if tt.wantRetries > 0 && printer.lastRetryTarget != s.Hostname {
+					t.Errorf("PrintRetryingToResolve hostname = %q, want %q", printer.lastRetryTarget, s.Hostname)
+				}
+				if snap.errorCalls != 0 {
+					t.Errorf("PrintError called %d times, want 0", snap.errorCalls)
+				}
+
+				// How long a lookup took is reported on its own after a retry,
+				// and with the probe under --resolve-every-probe.
+				if snap.nameResolutionCalls != tt.wantRetries {
+					t.Errorf("PrintNameResolutionDuration called %d times, want %d", snap.nameResolutionCalls, tt.wantRetries)
+				}
+				wantWithProbe := tt.cfg.ResolveEveryProbe && !tt.targetIsIP
+				for i, probe := range snap.probes {
+					if probe.ResolvedThisProbe != wantWithProbe {
+						t.Errorf("probe %d: ResolvedThisProbe = %v, want %v", i+1, probe.ResolvedThisProbe, wantWithProbe)
+					}
+				}
+			})
+		})
 	}
 }
 
-// --- Run: immediate first probe ----------------------------------------
-
-func TestRun_ProbesImmediatelyWithoutWaitingForFirstTick(t *testing.T) {
-	pinger := alwaysSucceeds()
-	cfg := config.Config{
-		// Much longer than the context timeout below, so a
-		// probe can only have happened via the initial, un-ticked call.
-		IntervalBetweenProbes: 500 * time.Millisecond,
+// A failed lookup is counted, so it can reach the outputs and not only the
+// terminal. There is no lookup time to report, and the next probe still runs.
+func TestRun_CountsFailedLookups(t *testing.T) {
+	tests := []struct {
+		name       string
+		cfg        config.Config
+		wantFailed int
+	}{
+		{"-r", config.Config{RetryResolveAfterNFailures: 1}, 1},
+		{"--resolve-every-probe", config.Config{ResolveEveryProbe: true}, 2},
 	}
-	p, _ := newTestRunner(pinger, cfg)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
-	defer cancel()
-	p.Run(ctx)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	if got := pinger.calls(); got != 1 {
-		t.Errorf("Ping called %d times, want exactly 1 (the immediate, pre-tick probe)", got)
-	}
-}
+			tt.cfg.IntervalBetweenProbes = 5 * time.Millisecond
+			tt.cfg.ProbesBeforeQuit = 2
+			tt.cfg.Resolver = newTestResolver(t, udpBlackhole(t, nil).String(), 100*time.Millisecond)
 
-// The immediate initial probe reuses the exact same runProbe body as every
-// ticked probe, so it counts toward ProbesBeforeQuit like any other: a
-// threshold of 1 now runs exactly one probe.
-func TestRun_ProbesBeforeQuitOfOneRunsOneProbe(t *testing.T) {
-	pinger := alwaysSucceeds()
-	cfg := config.Config{
-		IntervalBetweenProbes: 5 * time.Millisecond,
-		ProbesBeforeQuit:      1,
-	}
-	p, _ := newTestRunner(pinger, cfg)
+			pinger := alwaysFails()
+			p, printer := newTestRunner(pinger, tt.cfg)
+			p.statistics.Hostname = "example.com"
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	p.Run(ctx)
+			p.Run(t.Context())
 
-	if got := pinger.calls(); got != 1 {
-		t.Errorf("Ping called %d times, want exactly 1", got)
+			if got := pinger.calls(); got != 2 {
+				t.Errorf("Ping called %d times, want 2 (a failed lookup does not skip the probe)", got)
+			}
+			if got := p.statistics.FailedHostnameLookups; got != uint(tt.wantFailed) {
+				t.Errorf("FailedHostnameLookups = %d, want %d", got, tt.wantFailed)
+			}
+
+			snap := printer.snapshot()
+			if snap.errorCalls != tt.wantFailed {
+				t.Errorf("PrintError called %d times, want %d", snap.errorCalls, tt.wantFailed)
+			}
+			if snap.nameResolutionCalls != 0 {
+				t.Errorf("PrintNameResolutionDuration called %d times, want 0", snap.nameResolutionCalls)
+			}
+			for i, probe := range snap.probes {
+				if probe.ResolvedThisProbe {
+					t.Errorf("probe %d: ResolvedThisProbe = true, want false", i+1)
+				}
+			}
+		})
 	}
 }
 
@@ -1019,65 +745,33 @@ func TestRun_CancelledLookupIsNotAFailure(t *testing.T) {
 	}
 }
 
-// TestRun_RealFailureStillCounts makes sure the cancellation check above
-// only skips probes we cancelled, not genuine failures.
-func TestRun_RealFailureStillCounts(t *testing.T) {
-	ctx := t.Context()
-
-	p, printer := newTestRunner(alwaysFails(), config.Config{
-		IntervalBetweenProbes: time.Millisecond,
-		ProbesBeforeQuit:      2,
-	})
-
-	p.Run(ctx)
-
-	s := p.statistics
-
-	if s.TotalUnsuccessfulProbes != 2 {
-		t.Errorf("TotalUnsuccessfulProbes = %d, want 2", s.TotalUnsuccessfulProbes)
-	}
-
-	if got := printer.snapshot().failureCalls; got != 2 {
-		t.Errorf("PrintProbeFailure was called %d times, want 2", got)
-	}
-}
-
-// -failures-only hides successful probes from the printer, but the
-// probe itself must still be counted, otherwise the summary would be wrong.
+// --failures-only hides successful probes from the printer, but the probe
+// itself must still be counted, otherwise the summary would be wrong.
 func TestRun_ShowFailuresOnlyHidesSuccessesButStillCountsThem(t *testing.T) {
-	pinger := alwaysSucceeds()
-	cfg := config.Config{
-		IntervalBetweenProbes: 5 * time.Millisecond,
-		ProbesBeforeQuit:      3,
-		ShowFailuresOnly:      true,
-	}
-	p, printer := newTestRunner(pinger, cfg)
+	synctest.Test(t, func(t *testing.T) {
+		pinger := &fakePinger{outcomeFn: func(call int) (Result, error) {
+			if call == 1 {
+				return Result{}, errConnRefused
+			}
+			return Result{}, nil
+		}}
+		p, printer := newTestRunner(pinger, config.Config{
+			IntervalBetweenProbes: time.Second,
+			ProbesBeforeQuit:      3,
+			ShowFailuresOnly:      true,
+		})
 
-	p.Run(context.Background())
+		p.Run(t.Context())
 
-	if got := printer.snapshot().successCalls; got != 0 {
-		t.Errorf("PrintProbeSuccess called %d times, want 0", got)
-	}
-	if p.statistics.TotalSuccessfulProbes != 3 {
-		t.Errorf("TotalSuccessfulProbes = %d, want 3", p.statistics.TotalSuccessfulProbes)
-	}
-}
-
-// Failures are the whole point of -failures-only, so they keep printing.
-func TestRun_ShowFailuresOnlyStillPrintsFailures(t *testing.T) {
-	pinger := alwaysFails()
-	cfg := config.Config{
-		IntervalBetweenProbes: 5 * time.Millisecond,
-		ProbesBeforeQuit:      2,
-		ShowFailuresOnly:      true,
-	}
-	p, printer := newTestRunner(pinger, cfg)
-
-	p.Run(context.Background())
-
-	if got := printer.snapshot().failureCalls; got != 2 {
-		t.Errorf("PrintProbeFailure called %d times, want 2", got)
-	}
+		snap := printer.snapshot()
+		if snap.successCalls != 0 || snap.failureCalls != 1 {
+			t.Errorf("PrintProbeSuccess called %d times and PrintProbeFailure %d times, want 0 and 1",
+				snap.successCalls, snap.failureCalls)
+		}
+		if p.statistics.TotalSuccessfulProbes != 2 {
+			t.Errorf("TotalSuccessfulProbes = %d, want 2", p.statistics.TotalSuccessfulProbes)
+		}
+	})
 }
 
 // resolveHostname must record how long the lookup took, both on Statistics
@@ -1095,39 +789,11 @@ func TestResolveHostname_RecordsDuration(t *testing.T) {
 	}
 
 	s := p.statistics
-	if s.NameResolutionDuration < 0 {
-		t.Errorf("NameResolutionDuration = %v, want >= 0", s.NameResolutionDuration)
-	}
 	if len(s.HostnameChanges) != 1 {
 		t.Fatalf("len(HostnameChanges) = %d, want 1", len(s.HostnameChanges))
 	}
 	if s.HostnameChanges[0].Duration != s.NameResolutionDuration {
 		t.Errorf("HostnameChanges[0].Duration = %v, want %v (same resolution)",
 			s.HostnameChanges[0].Duration, s.NameResolutionDuration)
-	}
-}
-
-// A resolution that does not change the address must still update
-// NameResolutionDuration, without appending a redundant HostnameChange.
-func TestResolveHostname_SameAddressUpdatesDurationOnly(t *testing.T) {
-	cfg := config.Config{
-		Resolver: newTestResolver(t, "", time.Second),
-	}
-	p, _ := newTestRunner(nil, cfg)
-	p.statistics.Hostname = "127.0.0.1"
-	p.statistics.HostnameChanges = []stats.HostnameChange{
-		{Addr: netip.MustParseAddr("127.0.0.1")},
-	}
-
-	if !p.resolveHostname(context.Background()) {
-		t.Fatal("resolveHostname() = false, want true")
-	}
-
-	s := p.statistics
-	if len(s.HostnameChanges) != 1 {
-		t.Errorf("len(HostnameChanges) = %d, want 1 (no new entry for an unchanged address)", len(s.HostnameChanges))
-	}
-	if s.NameResolutionDuration < 0 {
-		t.Errorf("NameResolutionDuration = %v, want >= 0", s.NameResolutionDuration)
 	}
 }
