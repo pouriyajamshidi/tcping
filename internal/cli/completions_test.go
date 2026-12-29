@@ -151,19 +151,19 @@ func TestCompletionScriptsMatchFlags(t *testing.T) {
 
 			for _, name := range slices.Sorted(maps.Keys(registered)) {
 				if !completed[name] && !test.omitted[name] {
-					t.Errorf("-%s is missing from the %s script", name, test.name)
+					t.Errorf("%s is missing from the %s script", withDashes(name), test.name)
 				}
 			}
 
 			for _, name := range slices.Sorted(maps.Keys(completed)) {
 				if !registered[name] && name != helpFlag {
-					t.Errorf("-%s is completed by the %s script but is not a tcping flag", name, test.name)
+					t.Errorf("%s is completed by the %s script but is not a tcping flag", withDashes(name), test.name)
 				}
 			}
 
 			for _, name := range slices.Sorted(maps.Keys(test.omitted)) {
 				if completed[name] {
-					t.Errorf("-%s is left out of the %s script on purpose, but it is completed there", name, test.name)
+					t.Errorf("%s is left out of the %s script on purpose, but it is completed there", withDashes(name), test.name)
 				}
 			}
 		})

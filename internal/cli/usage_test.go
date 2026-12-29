@@ -37,7 +37,7 @@ func TestHelpListsEveryFlag(t *testing.T) {
 
 	for name := range registered {
 		if !listed[name] {
-			t.Errorf("-%s is missing from helpSections in usage.go", name)
+			t.Errorf("%s is missing from helpSections in usage.go", withDashes(name))
 		}
 	}
 }
@@ -54,7 +54,7 @@ func TestHelpShowsTheDefaults(t *testing.T) {
 		}
 
 		if want := "Default: " + f.DefValue; !strings.Contains(f.Usage, want) {
-			t.Errorf("-%s does not say %q:\n%s", name, want, f.Usage)
+			t.Errorf("%s does not say %q:\n%s", withDashes(name), want, f.Usage)
 		}
 	}
 }
