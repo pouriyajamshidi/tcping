@@ -48,34 +48,23 @@ func TestSummaryRequests_ReportsEmptyLines(t *testing.T) {
 	}
 }
 
-func TestSummaryRequests_IgnoresActualInput(t *testing.T) {
+// The old stdin loop treated a read error as something to retry, so once
+// stdin hit EOF it spun on the error forever. Reaching the end of stdin
+// has to end the goroutine instead. The typed text must not count as a
+// request on the way there.
+func TestSummaryRequests_IgnoresTextAndClosesWhenStdinEnds(t *testing.T) {
 	stdin := withStdin(t)
 	requests := summaryRequests()
 
 	if _, err := stdin.WriteString("hello\n"); err != nil {
 		t.Fatalf("writing to stdin failed: %v", err)
 	}
-
-	select {
-	case <-requests:
-		t.Fatal("got a request for a non-empty line")
-	case <-time.After(100 * time.Millisecond):
-	}
-}
-
-// The old stdin loop treated a read error as something to retry, so once
-// stdin hit EOF it spun on the error forever. Reaching the end of stdin
-// has to end the goroutine instead.
-func TestSummaryRequests_ClosesWhenStdinEnds(t *testing.T) {
-	stdin := withStdin(t)
-	requests := summaryRequests()
-
 	_ = stdin.Close()
 
 	select {
 	case _, ok := <-requests:
 		if ok {
-			t.Fatal("got a request, want the channel closed")
+			t.Fatal("got a request for a non-empty line")
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("channel still open after stdin ended")

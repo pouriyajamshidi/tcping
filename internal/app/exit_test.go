@@ -22,7 +22,9 @@ func runOneProbe(t *testing.T, addr string) (output string, exitCode int) {
 	t.Helper()
 
 	cmd := exec.Command(os.Args[0], "-test.run=^TestExitStatus$")
-	cmd.Env = append(os.Environ(), targetEnv+"="+addr)
+	// With -race, a program that exits with 0 sleeps for a second first.
+	// Turn that off in the child.
+	cmd.Env = append(os.Environ(), targetEnv+"="+addr, "GORACE=atexit_sleep_ms=0")
 
 	var out bytes.Buffer
 	cmd.Stdout = &out
