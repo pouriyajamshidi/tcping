@@ -8,7 +8,7 @@ import (
 	"github.com/pouriyajamshidi/tcping/v3/probe"
 )
 
-// NewSQLitePrinter reports that -sqlite is unavailable here. The sqlite3
+// NewSQLitePrinter reports that --sqlite is unavailable here. The sqlite3
 // support is not built on Windows, so the flag fails with a message instead
 // of taking the program down.
 func NewSQLitePrinter(_ Config) (probe.Printer, error) {

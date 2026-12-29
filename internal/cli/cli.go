@@ -22,7 +22,7 @@ import (
 // defaultHTTPTimeout is how long an HTTP(S) probe waits when -t is not given.
 const defaultHTTPTimeout = 3 * time.Second
 
-// proxyFor parses the -proxy flag the probes go through. It returns nil
+// proxyFor parses the --proxy flag the probes go through. It returns nil
 // when the probes connect directly. The proxy environment variables are left
 // alone, so a proxy is only ever used when asked for.
 func proxyFor(proxyFlag string, protocol config.Protocol) (*url.URL, error) {

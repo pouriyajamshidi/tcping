@@ -49,7 +49,7 @@ func NewHTTPing(cfg config.Config) HTTPing {
 
 // transport dials connectTo instead of letting the HTTP client resolve the
 // URL's hostname again, so the runner decides which address we probe and -r
-// and -resolve-every-probe keep working. Through a proxy, connectTo is the
+// and --resolve-every-probe keep working. Through a proxy, connectTo is the
 // proxy's address, and the proxy connects to the hostname on its own.
 // Keep-alives are off so every probe opens a real connection, which is what
 // we are timing.
