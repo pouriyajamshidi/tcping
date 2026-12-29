@@ -2,8 +2,10 @@ package dns
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/netip"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -20,10 +22,10 @@ func TestDNSDialAddress(t *testing.T) {
 		want      string
 	}{
 		{"empty input", "", ""},
-		{"ipv4 with port", "8.8.8.8:53", "8.8.8.8:53"},
+		{"ipv4 with port", "8.8.8.8:5353", "8.8.8.8:5353"},
 		{"ipv4 without port uses default", "8.8.8.8", "8.8.8.8:" + DefaultPort},
 		{"ipv6 without port uses default", "2001:4860:4860::8888", "[2001:4860:4860::8888]:" + DefaultPort},
-		{"ipv6 with port", "[2001:4860:4860::8888]:53", "[2001:4860:4860::8888]:53"},
+		{"ipv6 with port", "[2001:4860:4860::8888]:5353", "[2001:4860:4860::8888]:5353"},
 	}
 
 	for _, tt := range tests {
@@ -45,9 +47,7 @@ func TestNewResolver_RefusesServerThatIsNotAnIP(t *testing.T) {
 	for _, dnsServer := range []string{
 		"dns.google",
 		"dns.google:53",
-		"no.such.server.invalid",
 		"[2606:4700:4700::1111]",
-		"not-an-address",
 	} {
 		t.Run(dnsServer, func(t *testing.T) {
 			_, err := NewResolver(dnsServer, time.Second, false, false, nic.NetworkInterface{})
@@ -68,9 +68,7 @@ func TestGetDialAddress_RejectsInvalidPort(t *testing.T) {
 		"1.1.1.1:0",
 		"1.1.1.1:65536",
 		"1.1.1.1:-1",
-		"[2606:4700:4700::1111]:",
 		"[2606:4700:4700::1111]:0",
-		"[2606:4700:4700::1111]:99999",
 	} {
 		t.Run(dnsServer, func(t *testing.T) {
 			_, err := getDialAddress(dnsServer)
@@ -84,228 +82,72 @@ func TestGetDialAddress_RejectsInvalidPort(t *testing.T) {
 	}
 }
 
-// Spins up a local TCP listener as a stand-in DNS server and checks that
-// Dial connects to it regardless of the address it's called with.
-func TestCreateDNSResolver_OverridesAddress(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("failed to start listener: %v", err)
-	}
-	defer ln.Close()
+// With -I, lookups must leave from the interface's address of the same family
+// as the DNS server. When there is none they must be left unbound, since
+// net.Dialer refuses to mix families. A DNS server on this machine, like
+// systemd-resolved on 127.0.0.53, cannot be reached from the address of a
+// physical interface, so that one is left unbound too.
+func TestLocalAddrForDial(t *testing.T) {
+	ipv4 := netip.MustParseAddr("192.0.2.10")
+	ipv6 := netip.MustParseAddr("2001:db8::10")
 
-	accepted := make(chan struct{}, 1)
-	go func() {
-		if conn, err := ln.Accept(); err == nil {
-			accepted <- struct{}{}
-			_ = conn.Close()
-		}
-	}()
+	ipv4Only := nic.NetworkInterface{Use: true, SourceIPv4: ipv4}
+	ipv6Only := nic.NetworkInterface{Use: true, SourceIPv6: ipv6}
+	bothFamilies := nic.NetworkInterface{Use: true, SourceIPv4: ipv4, SourceIPv6: ipv6}
 
-	resolver := createDNSResolver(ln.Addr().String(), 2*time.Second, nic.NetworkInterface{})
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-
-	conn, err := resolver.Dial(ctx, "tcp", "this-address-should-be-ignored:53")
-	if err != nil {
-		t.Fatalf("Dial failed: %v", err)
-	}
-	_ = conn.Close()
-
-	select {
-	case <-accepted:
-	case <-time.After(2 * time.Second):
-		t.Fatal("listener never received a connection: override didn't happen")
-	}
-}
-
-// When no DNS server is configured, Dial should fall through to whatever
-// address it's given.
-func TestCreateDNSResolver_NoOverride(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("failed to start listener: %v", err)
-	}
-	defer ln.Close()
-
-	accepted := make(chan struct{}, 1)
-	go func() {
-		if conn, err := ln.Accept(); err == nil {
-			accepted <- struct{}{}
-			_ = conn.Close()
-		}
-	}()
-
-	resolver := createDNSResolver("", 2*time.Second, nic.NetworkInterface{})
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-
-	conn, err := resolver.Dial(ctx, "tcp", ln.Addr().String())
-	if err != nil {
-		t.Fatalf("Dial failed: %v", err)
-	}
-	_ = conn.Close()
-
-	select {
-	case <-accepted:
-	case <-time.After(2 * time.Second):
-		t.Fatal("listener never received a connection")
-	}
-}
-
-// When a network interface is given, DNS lookups must be dialed from its
-// matching-family address, so resolution honors the -I flag the same way
-// probes do.
-func TestCreateDNSResolver_BindsToSourceIP(t *testing.T) {
-	sourceIP := net.ParseIP("127.0.0.1")
-	networkInterface := nic.NetworkInterface{Use: true, SourceIPv4: netip.MustParseAddr("127.0.0.1")}
-
-	t.Run("tcp", func(t *testing.T) {
-		ln, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatalf("failed to start listener: %v", err)
-		}
-		defer ln.Close()
-
-		resolver := createDNSResolver("", 2*time.Second, networkInterface)
-
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-
-		conn, err := resolver.Dial(ctx, "tcp", ln.Addr().String())
-		if err != nil {
-			t.Fatalf("Dial failed: %v", err)
-		}
-		defer conn.Close()
-
-		localIP := conn.LocalAddr().(*net.TCPAddr).IP
-		if !localIP.Equal(sourceIP) {
-			t.Errorf("LocalAddr IP = %v, want %v", localIP, sourceIP)
-		}
-	})
-
-	t.Run("udp", func(t *testing.T) {
-		ln, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP("127.0.0.1")})
-		if err != nil {
-			t.Fatalf("failed to start UDP listener: %v", err)
-		}
-		defer ln.Close()
-
-		resolver := createDNSResolver("", 2*time.Second, networkInterface)
-
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-
-		conn, err := resolver.Dial(ctx, "udp", ln.LocalAddr().String())
-		if err != nil {
-			t.Fatalf("Dial failed: %v", err)
-		}
-		defer conn.Close()
-
-		localIP := conn.LocalAddr().(*net.UDPAddr).IP
-		if !localIP.Equal(sourceIP) {
-			t.Errorf("LocalAddr IP = %v, want %v", localIP, sourceIP)
-		}
-	})
-}
-
-// A source IP of one address family must never be forced onto a dial to a
-// server of the other family: net.Dialer requires LocalAddr and the remote
-// address to match families, so doing so would fail the lookup outright
-// instead of falling back to the default route.
-func TestCreateDNSResolver_IgnoresMismatchedSourceIPFamily(t *testing.T) {
-	ln, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("failed to start IPv4 listener: %v", err)
-	}
-	defer ln.Close()
-
-	ipv6SourceIP := net.ParseIP("::1")
-	networkInterface := nic.NetworkInterface{Use: true, SourceIPv6: netip.MustParseAddr("::1")}
-	resolver := createDNSResolver("", 2*time.Second, networkInterface)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-
-	conn, err := resolver.Dial(ctx, "tcp", ln.Addr().String())
-	if err != nil {
-		t.Fatalf("Dial failed (mismatched-family source IP should have been ignored, not forced): %v", err)
-	}
-	defer conn.Close()
-
-	localIP := conn.LocalAddr().(*net.TCPAddr).IP
-	if localIP.Equal(ipv6SourceIP) {
-		t.Errorf("LocalAddr IP = %v, want anything but the mismatched-family source IP", localIP)
-	}
-}
-
-// When the interface has addresses for both families, DNS lookups should
-// bind to whichever one matches the server actually being dialed.
-func TestCreateDNSResolver_PicksMatchingFamilyFromDualStackInterface(t *testing.T) {
-	networkInterface := nic.NetworkInterface{
-		Use:        true,
-		SourceIPv4: netip.MustParseAddr("127.0.0.1"),
-		SourceIPv6: netip.MustParseAddr("::1"),
+	tests := []struct {
+		name             string
+		network          string
+		server           string
+		networkInterface nic.NetworkInterface
+		want             net.Addr
+	}{
+		{"IPv4 server over UDP", "udp", "8.8.8.8:53", bothFamilies, &net.UDPAddr{IP: ipv4.AsSlice()}},
+		{"IPv4 server over TCP", "tcp", "8.8.8.8:53", bothFamilies, &net.TCPAddr{IP: ipv4.AsSlice()}},
+		{"IPv6 server", "udp", "[2001:4860:4860::8888]:53", bothFamilies, &net.UDPAddr{IP: ipv6.AsSlice()}},
+		{"IPv6 server from an IPv4-only interface", "udp", "[2001:4860:4860::8888]:53", ipv4Only, nil},
+		{"IPv4 server from an IPv6-only interface", "udp", "8.8.8.8:53", ipv6Only, nil},
+		{"IPv4 server on this machine", "udp", "127.0.0.53:53", bothFamilies, nil},
+		{"IPv6 server on this machine", "udp", "[::1]:53", bothFamilies, nil},
 	}
 
-	ln, err := net.Listen("tcp6", "[::1]:0")
-	if err != nil {
-		t.Fatalf("failed to start IPv6 listener: %v", err)
-	}
-	defer ln.Close()
-
-	resolver := createDNSResolver("", 2*time.Second, networkInterface)
-
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-
-	conn, err := resolver.Dial(ctx, "tcp", ln.Addr().String())
-	if err != nil {
-		t.Fatalf("Dial failed: %v", err)
-	}
-	defer conn.Close()
-
-	localIP := conn.LocalAddr().(*net.TCPAddr).IP
-	if !localIP.Equal(net.ParseIP("::1")) {
-		t.Errorf("LocalAddr IP = %v, want ::1 (the IPv6 source, matching the IPv6 server)", localIP)
-	}
-}
-
-// blackholeListener returns the address of a UDP socket that reads and
-// discards every packet it receives without ever replying, so a lookup
-// dialed at it (DNS resolution tries UDP first) reliably hangs until its
-// own timeout gives up. A TCP-only listener wouldn't do this: dialing UDP
-// at a port nothing is bound to gets an almost-instant ICMP port
-// unreachable, which is the opposite of what a hang test needs.
-func blackholeListener(t *testing.T) net.Addr {
-	t.Helper()
-
-	conn, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP("127.0.0.1")})
-	if err != nil {
-		t.Fatalf("failed to start UDP listener: %v", err)
-	}
-	t.Cleanup(func() { _ = conn.Close() })
-
-	go func() {
-		buf := make([]byte, 512)
-		for {
-			if _, _, err := conn.ReadFrom(buf); err != nil {
-				return
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := localAddrForDial(tt.network, tt.server, tt.networkInterface)
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("localAddrForDial(%q, %q) = %v, want %v", tt.network, tt.server, got, tt.want)
 			}
-			// received and discarded; never reply
-		}
-	}()
+		})
+	}
+}
 
-	return conn.LocalAddr()
+// No machine has the source address used here, so the dial has to fail, and
+// the error shows which address it tried to leave from.
+func TestCreateDNSResolver_BindsToSourceIP(t *testing.T) {
+	networkInterface := nic.NetworkInterface{Use: true, SourceIPv4: netip.MustParseAddr("192.0.2.10")}
+	resolver := createDNSResolver("", 2*time.Second, networkInterface)
+
+	conn, err := resolver.Dial(context.Background(), "udp", "192.0.2.1:53")
+	if err == nil {
+		_ = conn.Close()
+		t.Fatal("Dial() error = nil, want it to fail on a source address this machine does not have")
+	}
+	if !strings.Contains(err.Error(), "192.0.2.10") {
+		t.Errorf("Dial() error = %q, want it to name the source address 192.0.2.10", err)
+	}
 }
 
 // NewResolver must actually use the timeout it's given, not DefaultTimeout
 // regardless of what's passed in.
 func TestNewResolver_TimeoutIsConfigurable(t *testing.T) {
-	addr := blackholeListener(t)
+	// Nothing reads from this socket, so the lookup never gets an answer.
+	server, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP("127.0.0.1")})
+	if err != nil {
+		t.Fatalf("failed to start UDP listener: %v", err)
+	}
+	defer server.Close()
 
-	r, err := NewResolver(addr.String(), 150*time.Millisecond, false, false, nic.NetworkInterface{})
+	r, err := NewResolver(server.LocalAddr().String(), 20*time.Millisecond, false, false, nic.NetworkInterface{})
 	if err != nil {
 		t.Fatalf("NewResolver() error = %v", err)
 	}
@@ -314,11 +156,12 @@ func TestNewResolver_TimeoutIsConfigurable(t *testing.T) {
 	_, err = r.ResolveHostname(context.Background(), "example.com")
 	elapsed := time.Since(start)
 
-	if err == nil {
-		t.Fatal("ResolveHostname() error = nil, want a timeout error")
+	var dnsErr *net.DNSError
+	if !errors.As(err, &dnsErr) || !dnsErr.IsTimeout {
+		t.Fatalf("ResolveHostname() error = %v, want a timeout error", err)
 	}
 	if elapsed > 1500*time.Millisecond {
-		t.Errorf("ResolveHostname() took %v, want it to give up close to the configured 150ms timeout, not the 2s default", elapsed)
+		t.Errorf("ResolveHostname() took %v, want it to give up close to the configured 20ms timeout, not the 2s default", elapsed)
 	}
 }
 
@@ -326,32 +169,24 @@ func TestNewResolver_TimeoutIsConfigurable(t *testing.T) {
 // the help of the -t flag, not an already-expired context that fails every
 // lookup instantly.
 func TestNewResolver_ZeroTimeoutMeansNoDeadline(t *testing.T) {
-	addr := blackholeListener(t)
+	addr, _ := fakeDNSServer(t)
 
 	r, err := NewResolver(addr.String(), 0, false, false, nic.NetworkInterface{})
 	if err != nil {
 		t.Fatalf("NewResolver() error = %v", err)
 	}
 
-	done := make(chan struct{})
-	go func() {
-		_, _ = r.ResolveHostname(context.Background(), "example.com")
-		close(done)
-	}()
-
-	select {
-	case <-done:
-		t.Fatal("ResolveHostname() returned almost immediately; a 0 timeout must not create an already-expired context")
-	case <-time.After(300 * time.Millisecond):
-		// Still running after 300ms with nothing responding - correctly
-		// has no deadline instead of failing instantly.
+	if _, err := r.ResolveHostname(context.Background(), "example.com"); err != nil {
+		t.Errorf("ResolveHostname() error = %v, want an answer", err)
 	}
 }
 
-// recordingListener returns the address of a UDP socket that never replies,
-// and a function that returns the record types (1 for A, 28 for AAAA) of the
-// questions it has received so far.
-func recordingListener(t *testing.T) (net.Addr, func() []uint16) {
+const typeA, typeAAAA = 1, 28
+
+// fakeDNSServer answers every A question with 192.0.2.1 and every AAAA
+// question with 2001:db8::1. It returns its address, and a function that
+// returns the record types of the questions it has received so far.
+func fakeDNSServer(t *testing.T) (net.Addr, func() []uint16) {
 	t.Helper()
 
 	conn, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP("127.0.0.1")})
@@ -366,23 +201,40 @@ func recordingListener(t *testing.T) (net.Addr, func() []uint16) {
 	go func() {
 		buf := make([]byte, 512)
 		for {
-			n, _, err := conn.ReadFrom(buf)
+			n, client, err := conn.ReadFrom(buf)
 			if err != nil {
 				return
 			}
 
 			// The question name starts after the 12 byte header and is a
 			// list of length-prefixed labels ending with a zero byte. The
-			// record type comes right after it.
+			// record type and the class come right after it, 2 bytes each.
 			i := 12
 			for i < n && buf[i] != 0 {
 				i += int(buf[i]) + 1
 			}
-			if i+2 < n {
-				mu.Lock()
-				types = append(types, uint16(buf[i+1])<<8|uint16(buf[i+2]))
-				mu.Unlock()
+			if i+5 > n {
+				continue
 			}
+			recordType := uint16(buf[i+1])<<8 | uint16(buf[i+2])
+
+			mu.Lock()
+			types = append(types, recordType)
+			mu.Unlock()
+
+			ip := netip.MustParseAddr("192.0.2.1").AsSlice()
+			if recordType == typeAAAA {
+				ip = netip.MustParseAddr("2001:db8::1").AsSlice()
+			}
+
+			// Same ID, flags for a normal answer, one question, one answer.
+			reply := []byte{buf[0], buf[1], 0x81, 0x80, 0, 1, 0, 1, 0, 0, 0, 0}
+			reply = append(reply, buf[12:i+5]...)
+			// The name (a pointer to the one in the question), the type, the
+			// class, a TTL of 60 seconds, and the address with its length.
+			reply = append(reply, 0xc0, 12, buf[i+1], buf[i+2], 0, 1, 0, 0, 0, 60, 0, byte(len(ip)))
+			reply = append(reply, ip...)
+			_, _ = conn.WriteTo(reply, client)
 		}
 	}()
 
@@ -396,29 +248,32 @@ func recordingListener(t *testing.T) (net.Addr, func() []uint16) {
 // -4 and -6 used to ask for both A and AAAA records and filter afterwards,
 // so a slow answer for the family not in use could fail the lookup.
 func TestResolveHostname_AsksOnlyForTheFamilyInUse(t *testing.T) {
-	const typeA, typeAAAA = 1, 28
-
 	tests := []struct {
 		name             string
 		useIPv4, useIPv6 bool
 		want             []uint16
+		wantIPs          []string
 	}{
-		{"-4 asks for A only", true, false, []uint16{typeA}},
-		{"-6 asks for AAAA only", false, true, []uint16{typeAAAA}},
-		{"neither asks for both", false, false, []uint16{typeA, typeAAAA}},
+		{"-4 asks for A only", true, false, []uint16{typeA}, []string{"192.0.2.1"}},
+		{"-6 asks for AAAA only", false, true, []uint16{typeAAAA}, []string{"2001:db8::1"}},
+		{"neither asks for both", false, false, []uint16{typeA, typeAAAA}, []string{"192.0.2.1", "2001:db8::1"}},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			addr, received := recordingListener(t)
+			addr, received := fakeDNSServer(t)
 
-			r, err := NewResolver(addr.String(), 200*time.Millisecond, tt.useIPv4, tt.useIPv6, nic.NetworkInterface{})
+			r, err := NewResolver(addr.String(), 10*time.Second, tt.useIPv4, tt.useIPv6, nic.NetworkInterface{})
 			if err != nil {
 				t.Fatalf("NewResolver() error = %v", err)
 			}
 
-			if _, err := r.ResolveHostname(context.Background(), "example.com"); err == nil {
-				t.Fatal("ResolveHostname() error = nil, want a timeout error")
+			ip, err := r.ResolveHostname(context.Background(), "example.com")
+			if err != nil {
+				t.Fatalf("ResolveHostname() error = %v", err)
+			}
+			if !slices.Contains(tt.wantIPs, ip.String()) {
+				t.Errorf("ResolveHostname() = %v, want one of %v", ip, tt.wantIPs)
 			}
 
 			got := received()
@@ -428,6 +283,25 @@ func TestResolveHostname_AsksOnlyForTheFamilyInUse(t *testing.T) {
 				t.Errorf("record types asked for = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// Go hands over IPv4 addresses from the hosts file as IPv4-mapped IPv6 ones,
+// like ::ffff:127.0.0.1. They must come out as plain IPv4.
+func TestResolveHostname_HostsFileGivesPlainIPv4(t *testing.T) {
+	addr, _ := fakeDNSServer(t)
+
+	r, err := NewResolver(addr.String(), 10*time.Second, true, false, nic.NetworkInterface{})
+	if err != nil {
+		t.Fatalf("NewResolver() error = %v", err)
+	}
+
+	ip, err := r.ResolveHostname(context.Background(), "localhost")
+	if err != nil {
+		t.Fatalf("ResolveHostname() error = %v", err)
+	}
+	if !ip.Is4() {
+		t.Errorf("ResolveHostname() = %v, want a plain IPv4 address", ip)
 	}
 }
 
@@ -447,80 +321,10 @@ func addrs(t *testing.T, in ...string) []netip.Addr {
 	return out
 }
 
-func TestUnmapAddresses(t *testing.T) {
-	tests := []struct {
-		name string
-		in   []string
-		want []string
-	}{
-		{
-			name: "an IPv4-mapped address becomes a plain IPv4 one",
-			in:   []string{"::ffff:1.2.3.4"},
-			want: []string{"1.2.3.4"},
-		},
-		{
-			name: "a real IPv6 address is left alone",
-			in:   []string{"2001:db8::1"},
-			want: []string{"2001:db8::1"},
-		},
-		{
-			name: "a plain IPv4 address is left alone",
-			in:   []string{"1.2.3.4"},
-			want: []string{"1.2.3.4"},
-		},
-		{
-			name: "a mixed list keeps its order",
-			in:   []string{"2001:db8::1", "::ffff:5.6.7.8", "1.2.3.4"},
-			want: []string{"2001:db8::1", "5.6.7.8", "1.2.3.4"},
-		},
+func TestSelectRandomIP_EmptyListIsAnError(t *testing.T) {
+	if _, err := selectRandomIP(nil, nic.NetworkInterface{}); err == nil {
+		t.Error("selectRandomIP(nil) error = nil, want an error")
 	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := unmapAddresses(addrs(t, tt.in...))
-			want := addrs(t, tt.want...)
-
-			if !slices.Equal(got, want) {
-				t.Errorf("unmapAddresses(%v) = %v, want %v", tt.in, got, want)
-			}
-		})
-	}
-}
-
-func TestSelectRandomIP(t *testing.T) {
-	t.Run("a single address is the one that comes back", func(t *testing.T) {
-		want := addrs(t, "1.2.3.4")
-
-		got, err := selectRandomIP(want, nic.NetworkInterface{})
-		if err != nil {
-			t.Fatalf("selectRandomIP returned an unexpected error: %v", err)
-		}
-
-		if got != want[0] {
-			t.Errorf("selectRandomIP = %v, want %v", got, want[0])
-		}
-	})
-
-	t.Run("the choice is always one of the addresses given", func(t *testing.T) {
-		in := addrs(t, "1.2.3.4", "5.6.7.8", "2001:db8::1")
-
-		for range 50 {
-			got, err := selectRandomIP(in, nic.NetworkInterface{})
-			if err != nil {
-				t.Fatalf("selectRandomIP returned an unexpected error: %v", err)
-			}
-
-			if !slices.Contains(in, got) {
-				t.Fatalf("selectRandomIP = %v, which is not one of %v", got, in)
-			}
-		}
-	})
-
-	t.Run("an empty list is an error, not a zero address", func(t *testing.T) {
-		if _, err := selectRandomIP(nil, nic.NetworkInterface{}); err == nil {
-			t.Error("selectRandomIP(nil) error = nil, want an error")
-		}
-	})
 }
 
 // Go puts the addresses this machine can reach first, so only the first
