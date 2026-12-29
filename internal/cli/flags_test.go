@@ -2,6 +2,7 @@ package cli
 
 import (
 	"flag"
+	"math"
 	"os"
 	"slices"
 	"strings"
@@ -258,32 +259,32 @@ func TestValidateRejectsFlagsThatDoNotGoTogether(t *testing.T) {
 		{
 			name:  "a zero probe interval, which would panic the ticker",
 			flags: flags{intervalBetweenProbes: 0},
-			want:  "interval between probes should be more than 0 seconds",
+			want:  "interval between probes should be more than 0 and at most 86400 seconds (one day)",
 		},
 		{
 			name:  "a negative probe interval",
 			flags: flags{intervalBetweenProbes: -1},
-			want:  "interval between probes should be more than 0 seconds",
+			want:  "interval between probes should be more than 0 and at most 86400 seconds (one day)",
 		},
 		{
 			name:  "a zero statistics interval with an OTLP URL",
 			flags: flags{otlpURL: "http://localhost:4318", statsInterval: 0, intervalBetweenProbes: 1},
-			want:  "statistics interval should be more than 0 seconds",
+			want:  "statistics interval should be more than 0 and at most 86400 seconds (one day)",
 		},
 		{
 			name:  "a zero statistics interval with an InfluxDB URL",
 			flags: flags{influxDBURL: "http://localhost:8086", statsInterval: 0, intervalBetweenProbes: 1},
-			want:  "statistics interval should be more than 0 seconds",
+			want:  "statistics interval should be more than 0 and at most 86400 seconds (one day)",
 		},
 		{
 			name:  "a zero send interval with an OTLP URL",
 			flags: flags{otlpURL: "http://localhost:4318", statsInterval: 10, sendInterval: 0, intervalBetweenProbes: 1},
-			want:  "send interval should be more than 0 seconds",
+			want:  "send interval should be more than 0 and at most 86400 seconds (one day)",
 		},
 		{
 			name:  "a negative send interval with an InfluxDB URL",
 			flags: flags{influxDBURL: "http://localhost:8086", statsInterval: 10, sendInterval: -1, intervalBetweenProbes: 1},
-			want:  "send interval should be more than 0 seconds",
+			want:  "send interval should be more than 0 and at most 86400 seconds (one day)",
 		},
 		{
 			name:  "keeping zero unsent results with a JSON URL",
@@ -298,7 +299,7 @@ func TestValidateRejectsFlagsThatDoNotGoTogether(t *testing.T) {
 		{
 			name:  "a negative DNS timeout",
 			flags: flags{dnsTimeout: -1, intervalBetweenProbes: 1},
-			want:  "DNS timeout should be 0 or more seconds",
+			want:  "DNS timeout should be between 0 and 86400 seconds (one day)",
 		},
 	}
 
@@ -311,6 +312,60 @@ func TestValidateRejectsFlagsThatDoNotGoTogether(t *testing.T) {
 
 			if !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("validate() error = %q, want substring %q", err.Error(), tt.want)
+			}
+		})
+	}
+}
+
+// The flag package accepts NaN and Inf as numbers. They have to be refused like
+// a number that is too big, as neither of them is a time to wait.
+func TestValidateRejectsTimesThatAreTooBig(t *testing.T) {
+	tests := []struct {
+		name string
+		set  func(f *flags, seconds float64)
+		want string
+	}{
+		{
+			name: "timeout",
+			set:  func(f *flags, seconds float64) { f.timeout = seconds },
+			want: "timeout should be between 0 and 86400 seconds (one day)",
+		},
+		{
+			name: "DNS timeout",
+			set:  func(f *flags, seconds float64) { f.dnsTimeout = seconds },
+			want: "DNS timeout should be between 0 and 86400 seconds (one day)",
+		},
+		{
+			name: "interval between probes",
+			set:  func(f *flags, seconds float64) { f.intervalBetweenProbes = seconds },
+			want: "interval between probes should be more than 0 and at most 86400 seconds (one day)",
+		},
+		{
+			name: "statistics interval",
+			set:  func(f *flags, seconds float64) { f.statsInterval = seconds },
+			want: "statistics interval should be more than 0 and at most 86400 seconds (one day)",
+		},
+		{
+			name: "send interval",
+			set:  func(f *flags, seconds float64) { f.sendInterval = seconds },
+			want: "send interval should be more than 0 and at most 86400 seconds (one day)",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := flags{otlpURL: "http://localhost:4318", statsInterval: 10, sendInterval: 5, maxUnsent: 10_000, intervalBetweenProbes: 1}
+
+			for _, seconds := range []float64{86401, 10_000_000_000, 1e300, math.Inf(1), math.NaN()} {
+				tt.set(&f, seconds)
+				if err := f.validate(); err == nil || err.Error() != tt.want {
+					t.Errorf("validate() with %v seconds = %v, want %q", seconds, err, tt.want)
+				}
+			}
+
+			tt.set(&f, 86400)
+			if err := f.validate(); err != nil {
+				t.Errorf("validate() with one day returned an unexpected error: %v", err)
 			}
 		})
 	}

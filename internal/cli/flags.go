@@ -375,6 +375,10 @@ func registerFlags() *flags {
 	return &f
 }
 
+// oneDay is the most seconds a timeout or an interval can have. A number that
+// is far too big does not fit in a time.Duration and can turn negative.
+const oneDay = 86400
+
 // secondsToDuration returns the corresponding duration from seconds expressed with a float.
 func secondsToDuration(seconds float64) time.Duration {
 	return time.Duration(seconds * float64(time.Second))
@@ -445,18 +449,21 @@ func (f *flags) validate() error {
 		return errors.New("--resolve-every-probe does not work with --proxy, as the proxy looks the hostname up")
 	}
 
+	// The time checks below ask if the value is allowed, not if it is wrong.
+	// The flag package accepts NaN, which is neither below 0 nor above a day.
+
 	// Probing is driven by a time.Ticker, which panics on a zero or
 	// negative interval.
-	if secondsToDuration(f.intervalBetweenProbes) <= 0 {
-		return errors.New("interval between probes should be more than 0 seconds")
+	if !(secondsToDuration(f.intervalBetweenProbes) > 0 && f.intervalBetweenProbes <= oneDay) {
+		return errors.New("interval between probes should be more than 0 and at most 86400 seconds (one day)")
 	}
 
-	if (f.otlpURL != "" || f.influxDBURL != "") && secondsToDuration(f.statsInterval) <= 0 {
-		return errors.New("statistics interval should be more than 0 seconds")
+	if (f.otlpURL != "" || f.influxDBURL != "") && !(secondsToDuration(f.statsInterval) > 0 && f.statsInterval <= oneDay) {
+		return errors.New("statistics interval should be more than 0 and at most 86400 seconds (one day)")
 	}
 
-	if (f.otlpURL != "" || f.influxDBURL != "") && secondsToDuration(f.sendInterval) <= 0 {
-		return errors.New("send interval should be more than 0 seconds")
+	if (f.otlpURL != "" || f.influxDBURL != "") && !(secondsToDuration(f.sendInterval) > 0 && f.sendInterval <= oneDay) {
+		return errors.New("send interval should be more than 0 and at most 86400 seconds (one day)")
 	}
 
 	if (f.jsonURL != "" || f.otlpURL != "" || f.influxDBURL != "") && f.maxUnsent <= 0 {
@@ -465,12 +472,12 @@ func (f *flags) validate() error {
 
 	// A negative timeout is a deadline that has already passed, so every
 	// probe or lookup would fail before it was even sent.
-	if f.timeout < 0 {
-		return errors.New("timeout should be 0 or more seconds")
+	if !(f.timeout >= 0 && f.timeout <= oneDay) {
+		return errors.New("timeout should be between 0 and 86400 seconds (one day)")
 	}
 
-	if f.dnsTimeout < 0 {
-		return errors.New("DNS timeout should be 0 or more seconds")
+	if !(f.dnsTimeout >= 0 && f.dnsTimeout <= oneDay) {
+		return errors.New("DNS timeout should be between 0 and 86400 seconds (one day)")
 	}
 
 	return nil

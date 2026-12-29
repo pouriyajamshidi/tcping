@@ -217,7 +217,8 @@ func TestProcessUserInputRejectsBadFlags(t *testing.T) {
 		{args: "--nope example.com 443", want: "flag provided but not defined: -nope\nRun tcping -h for help\n"},
 		{args: " ", want: "At least the host and port or host:port format must be specified\nRun tcping -h for help\n"}, // No arguments at all.
 		{args: "example.com", want: "At least the host and port or host:port format must be specified\nRun tcping -h for help\n"},
-		{args: "-t -1 example.com 443", want: "timeout should be 0 or more seconds\n"},
+		{args: "-t -1 example.com 443", want: "timeout should be between 0 and 86400 seconds (one day)\n"},
+		{args: "-t 10000000000 example.com 443", want: "timeout should be between 0 and 86400 seconds (one day)\n"},
 		{args: "-4 -6 example.com 443", want: "only one IP version can be specified\n"},
 	}
 
