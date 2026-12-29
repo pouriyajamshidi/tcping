@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -357,6 +358,51 @@ func TestSQLiteStatisticsKeepOneRowAcrossEnterPresses(t *testing.T) {
 
 	if got[0] != "5" {
 		t.Errorf("total_successful_packets = %q, want 5 from the latest call", got[0])
+	}
+}
+
+// When the database refuses a write, the user has to hear about every row
+// that was lost, and must not be told that the statistics were saved. The
+// statistics of the last Enter press are better than none, so they stay.
+func TestSQLiteReportsFailedWrites(t *testing.T) {
+	printer := sqliteTestPrinter(t, Config{})
+
+	probeStats := testStats()
+	probeStats.TotalSuccessfulProbes = 3
+	captureStdout(t, func() { printer.PrintStatistics(probeStats) })
+
+	for _, table := range []string{printer.probeTableName, printer.statsTableName} {
+		trigger := fmt.Sprintf("CREATE TRIGGER %[1]s_full BEFORE INSERT ON %[1]s BEGIN SELECT RAISE(ABORT, 'disk is full'); END;", table)
+		if err := sqlitex.Execute(printer.conn, trigger, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	stderr := captureStderr(t, func() {
+		printer.PrintProbeSuccess(probeStats)
+		printer.PrintProbeFailure(probeStats)
+	})
+	if got := strings.Count(stderr, "SQLite Error: Failed writing probe data"); got != 2 {
+		t.Errorf("reported %d errors for 2 lost probes:\n%s", got, stderr)
+	}
+
+	probeStats.TotalSuccessfulProbes = 5
+
+	var stdout string
+	stderr = captureStderr(t, func() {
+		stdout = captureStdout(t, func() { printer.PrintStatistics(probeStats) })
+	})
+	if !strings.Contains(stderr, "SQLite Error: Failed writing statistics") {
+		t.Errorf("nothing was said about the lost statistics, stderr = %q", stderr)
+	}
+	if strings.Contains(stdout, "saved") {
+		t.Errorf("the statistics were lost, but the user was told:\n%s", stdout)
+	}
+
+	got := queryRow(t, printer, fmt.Sprintf(
+		`SELECT total_successful_packets FROM %s`, printer.statsTableName))
+	if got[0] != "3" {
+		t.Errorf("total_successful_packets = %q, want the 3 that was saved before", got[0])
 	}
 }
 

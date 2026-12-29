@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -387,5 +388,37 @@ func TestCSVStatisticsFileHoldsOnlyTheNewestBlock(t *testing.T) {
 	rows := statsRows(t, p)
 	if rows["Total Successful Packets"] != "5" {
 		t.Errorf("Total Successful Packets = %q, want the final 5", rows["Total Successful Packets"])
+	}
+}
+
+// When the files cannot be written to, say because the disk is full, the user
+// has to hear about every row that was lost, and must not be told that the
+// statistics were saved.
+func TestCSVReportsFailedWrites(t *testing.T) {
+	p := csvTestPrinter(t, Config{})
+	probeStats := testStats()
+	p.PrintStart(probeStats)
+
+	// Writing to a closed file always fails.
+	_ = p.probeFile.Close()
+	_ = p.statsFile.Close()
+
+	stderr := captureStderr(t, func() {
+		p.PrintProbeSuccess(probeStats)
+		p.PrintProbeFailure(probeStats)
+	})
+	if got := strings.Count(stderr, "CSV Error: "); got != 2 {
+		t.Errorf("reported %d errors for 2 lost probes:\n%s", got, stderr)
+	}
+
+	var stdout string
+	stderr = captureStderr(t, func() {
+		stdout = captureStdout(t, func() { p.PrintStatistics(probeStats) })
+	})
+	if !strings.Contains(stderr, "CSV Error: ") {
+		t.Errorf("nothing was said about the lost statistics, stderr = %q", stderr)
+	}
+	if strings.Contains(stdout, "saved") {
+		t.Errorf("the statistics were lost, but the user was told:\n%s", stdout)
 	}
 }
