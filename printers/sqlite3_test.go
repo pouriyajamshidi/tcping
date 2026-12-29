@@ -457,8 +457,8 @@ func TestRunTranscript_SQLiteRows(t *testing.T) {
 		t.Errorf("rows = %q\nwant = %q", got, want)
 	}
 
-	got = queryRows(t, conn, fmt.Sprintf("SELECT total_uptime, total_downtime, outages FROM %s", printer.statsTableName))
-	want = [][]string{{"3 seconds", "2 seconds", "1"}}
+	got = queryRows(t, conn, fmt.Sprintf("SELECT total_uptime, total_downtime, outages, total_packet_loss_percent FROM %s", printer.statsTableName))
+	want = [][]string{{"3 seconds", "2 seconds", "1", "33.33"}}
 	if !slices.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("statistics = %q, want %q", got, want)
 	}

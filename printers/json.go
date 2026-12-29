@@ -184,7 +184,7 @@ type jsonStatistics struct {
 	SuccessfulProbes        uint                 `json:"successfulProbes"`
 	UnsuccessfulProbes      uint                 `json:"unsuccessfulProbes"`
 	Outages                 uint                 `json:"outages"`
-	PacketLoss              float32              `json:"packetLossPercent"`
+	PacketLoss              float64              `json:"packetLossPercent"`
 	LastSuccessfulProbe     string               `json:"lastSuccessfulProbe,omitempty"`
 	LastUnsuccessfulProbe   string               `json:"lastUnsuccessfulProbe,omitempty"`
 	TotalUptime             string               `json:"totalUptime"`
@@ -303,7 +303,7 @@ func (p *JSONPrinter) PrintStatistics(s *stats.Statistics) {
 		SuccessfulProbes:   s.TotalSuccessfulProbes,
 		UnsuccessfulProbes: s.TotalUnsuccessfulProbes,
 		Outages:            s.TotalOutages,
-		PacketLoss:         s.PacketLoss(),
+		PacketLoss:         packetLossOf(s.PacketLoss()),
 		TotalUptime:        stats.FormatDuration(s.TotalUptime),
 		TotalDowntime:      stats.FormatDuration(s.TotalDowntime),
 		StartTime:          s.StartTime.Format(time.DateTime),

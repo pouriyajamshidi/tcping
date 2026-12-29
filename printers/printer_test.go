@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/netip"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -87,5 +88,52 @@ func TestNewPrinter(t *testing.T) {
 				// Terminal and stdout JSON printers hold no resources to close.
 			}
 		})
+	}
+}
+
+// The terminal and the CSV print the packet loss with "%.2f", so the number in
+// the JSON and sqlite3 outputs has to be rounded to the same one. One failure
+// in 32 probes is 3.125%, which is right between two of them.
+func TestPacketLossOfMatchesTheTerminal(t *testing.T) {
+	for _, tt := range []struct {
+		failed, total uint
+		want          string
+	}{
+		{0, 6, "0.00"},
+		{1, 3, "33.33"},
+		{2, 3, "66.67"},
+		{1, 32, "3.12"},
+		{3, 32, "9.38"},
+		{6, 6, "100.00"},
+	} {
+		s := testStats()
+		s.TotalSuccessfulProbes = tt.total - tt.failed
+		s.TotalUnsuccessfulProbes = tt.failed
+
+		if got := fmt.Sprintf("%.2f", s.PacketLoss()); got != tt.want {
+			t.Errorf("%d of %d: the terminal says %s, want %s", tt.failed, tt.total, got, tt.want)
+		}
+
+		want, _ := strconv.ParseFloat(tt.want, 64)
+		if got := packetLossOf(s.PacketLoss()); got != want {
+			t.Errorf("%d of %d: packetLossOf() = %v, want %v", tt.failed, tt.total, got, want)
+		}
+	}
+}
+
+// One failed probe on a long run rounds to zero, and a dashboard has to show
+// that there was one.
+func TestMetricsDoNotRoundThePacketLoss(t *testing.T) {
+	s := testStats()
+	s.TotalSuccessfulProbes = 99_999
+	s.TotalUnsuccessfulProbes = 1
+
+	influxDB := influxDBTestPrinter(t, influxDBTestConfig("http://localhost:8086"))
+	wantLines(t, influxDB.statisticsLines(s)[0], fmt.Sprintf("packet_loss_percent=%g,", s.PacketLoss()))
+
+	otlp := otlpTestPrinter(t, Config{OTLPURL: "http://localhost:4318"})
+	loss := otlp.statisticsMetrics(s)[0]
+	if got := loss.Gauge.DataPoints[0].Value; loss.Name != "tcping_packet_loss_percent" || float32(got) != s.PacketLoss() {
+		t.Errorf("%s = %v, want tcping_packet_loss_percent = %v", loss.Name, got, s.PacketLoss())
 	}
 }

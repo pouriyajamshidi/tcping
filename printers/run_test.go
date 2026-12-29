@@ -373,7 +373,7 @@ func TestRunTranscript_JSONEvents(t *testing.T) {
 {"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"success":true,"latency":2.1,"connections":1,"endedDowntime":"2 seconds"}}
 {"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"success":true,"latency":2.1,"connections":2}}
 {"type":"statistics","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"protocol":"TCP",` +
-		`"totalProbes":6,"successfulProbes":4,"unsuccessfulProbes":2,"outages":1,"packetLossPercent":33.333336,"lastSuccessfulProbe":"<time>","lastUnsuccessfulProbe":"<time>",` +
+		`"totalProbes":6,"successfulProbes":4,"unsuccessfulProbes":2,"outages":1,"packetLossPercent":33.33,"lastSuccessfulProbe":"<time>","lastUnsuccessfulProbe":"<time>",` +
 		`"totalUptime":"3 seconds","totalDowntime":"2 seconds","longestUptime":"2 seconds","longestDowntime":"2 seconds","latencyMin":2.1,"latencyAvg":2.1,"latencyMax":2.1,` +
 		`"startTime":"<time>","endTime":"<time>","duration":"00:00:05"}}
 `

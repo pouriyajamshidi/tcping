@@ -50,6 +50,15 @@ func rttOf(rtt float32) float64 {
 	return math.Round(float64(rtt)*1000) / 1000
 }
 
+// packetLossOf does the same for the packet loss, with the two decimals the
+// console printers use. Ties go to the even digit because "%.2f" does that too.
+//
+// The metric printers send the packet loss as it is. On a long run a single
+// failed probe can be less than 0.01%, and a dashboard would show it as zero.
+func packetLossOf(packetLoss float32) float64 {
+	return math.RoundToEven(float64(packetLoss)*100) / 100
+}
+
 // viaProxy is the part of the start line that names the proxy the probes go
 // through, e.g. " via proxy http://proxy.example.com:3128". It is empty when
 // they connect directly.

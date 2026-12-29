@@ -477,7 +477,7 @@ func (p *SQLitePrinter) PrintStatistics(s *stats.Statistics) {
 		s.TotalProbes(),
 		s.TotalSuccessfulProbes,
 		s.TotalUnsuccessfulProbes,
-		s.PacketLoss(),
+		packetLossOf(s.PacketLoss()),
 		stats.FormatDuration(s.LongestUptime.Duration),
 		stats.FormatDuration(s.LongestDowntime.Duration),
 		retries,
