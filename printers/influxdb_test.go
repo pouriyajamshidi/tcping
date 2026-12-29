@@ -89,9 +89,9 @@ func TestInfluxDBNeedsOrgBucketAndToken(t *testing.T) {
 		missing func(cfg *Config)
 		want    string
 	}{
-		{"no organization", func(cfg *Config) { cfg.InfluxDBOrg = "" }, "InfluxDB needs an organization, give it with -influxdb-org"},
-		{"no bucket", func(cfg *Config) { cfg.InfluxDBBucket = "" }, "InfluxDB needs a bucket, give it with -influxdb-bucket"},
-		{"no token", func(cfg *Config) { cfg.InfluxDBToken = "" }, "InfluxDB needs an API token, give it with -influxdb-token or the INFLUXDB_TOKEN environment variable"},
+		{"no organization", func(cfg *Config) { cfg.InfluxDBOrg = "" }, "InfluxDB needs an organization, give it with --influxdb-org"},
+		{"no bucket", func(cfg *Config) { cfg.InfluxDBBucket = "" }, "InfluxDB needs a bucket, give it with --influxdb-bucket"},
+		{"no token", func(cfg *Config) { cfg.InfluxDBToken = "" }, "InfluxDB needs an API token, give it with --influxdb-token or the INFLUXDB_TOKEN environment variable"},
 	}
 
 	for _, tt := range tests {

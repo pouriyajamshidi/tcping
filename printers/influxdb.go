@@ -78,15 +78,15 @@ type InfluxDBPrinter struct {
 // "http://localhost:8086/api/v2/write" work.
 func NewInfluxDBPrinter(cfg Config) (*InfluxDBPrinter, error) {
 	if cfg.InfluxDBOrg == "" {
-		return nil, errors.New("InfluxDB needs an organization, give it with -influxdb-org")
+		return nil, errors.New("InfluxDB needs an organization, give it with --influxdb-org")
 	}
 
 	if cfg.InfluxDBBucket == "" {
-		return nil, errors.New("InfluxDB needs a bucket, give it with -influxdb-bucket")
+		return nil, errors.New("InfluxDB needs a bucket, give it with --influxdb-bucket")
 	}
 
 	if cfg.InfluxDBToken == "" {
-		return nil, errors.New("InfluxDB needs an API token, give it with -influxdb-token or the INFLUXDB_TOKEN environment variable")
+		return nil, errors.New("InfluxDB needs an API token, give it with --influxdb-token or the INFLUXDB_TOKEN environment variable")
 	}
 
 	endpoint := cfg.InfluxDBURL
