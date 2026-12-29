@@ -15,6 +15,8 @@ import (
 )
 
 func TestProcessUserInputSpotsIPLiterals(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		target string
 		want   bool
@@ -38,6 +40,8 @@ func TestProcessUserInputSpotsIPLiterals(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.target, func(t *testing.T) {
+			t.Parallel()
+
 			out, errOut, code := runCase(t, "TestProcessUserInputSpotsIPLiterals", tt.target)
 			if code != 0 {
 				t.Fatalf("exited with %d. Output:\n%s%s", code, out, errOut)
@@ -54,6 +58,8 @@ func TestProcessUserInputSpotsIPLiterals(t *testing.T) {
 // Asking for help is not a mistake, so it is answered on stdout and with a
 // zero exit status, which is what makes "tcping --help | less" work.
 func TestProcessUserInputHelp(t *testing.T) {
+	t.Parallel()
+
 	if arg := os.Getenv(subprocessCase); arg != "" {
 		os.Args = []string{"tcping", "example.com", "443", arg}
 		ProcessUserInput()
@@ -62,6 +68,8 @@ func TestProcessUserInputHelp(t *testing.T) {
 
 	for _, arg := range []string{"-h", "--h", "-help", "--help"} {
 		t.Run(arg, func(t *testing.T) {
+			t.Parallel()
+
 			out, errOut, code := runCase(t, "TestProcessUserInputHelp", arg)
 			if code != 0 {
 				t.Errorf("exited with %d, want 0. Output:\n%s%s", code, out, errOut)
@@ -88,6 +96,8 @@ var about = "TCPING version " + version.Current + "\n" +
 	"https://github.com/pouriyajamshidi/tcping\n"
 
 func TestProcessUserInputVersion(t *testing.T) {
+	t.Parallel()
+
 	if os.Getenv(subprocessCase) != "" {
 		os.Args = []string{"tcping", "--version"}
 		ProcessUserInput()
@@ -109,6 +119,8 @@ func TestProcessUserInputVersion(t *testing.T) {
 }
 
 func TestProcessUserInputTimeout(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		args string
 		want time.Duration
@@ -130,6 +142,8 @@ func TestProcessUserInputTimeout(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.args, func(t *testing.T) {
+			t.Parallel()
+
 			out, errOut, code := runCase(t, "TestProcessUserInputTimeout", tt.args)
 			if code != 0 {
 				t.Fatalf("exited with %d. Output:\n%s%s", code, out, errOut)
@@ -146,6 +160,8 @@ func TestProcessUserInputTimeout(t *testing.T) {
 // A target tcping cannot make sense of is refused up front with what is
 // wrong, not probed in part or left to fail as a lookup.
 func TestProcessUserInputRejectsBadTargets(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		args string
 		want string
@@ -170,6 +186,8 @@ func TestProcessUserInputRejectsBadTargets(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.args, func(t *testing.T) {
+			t.Parallel()
+
 			out, errOut, code := runCase(t, "TestProcessUserInputRejectsBadTargets", tt.args)
 			if code != 1 {
 				t.Errorf("exited with %d, want 1. Output:\n%s%s", code, out, errOut)
@@ -189,6 +207,8 @@ func TestProcessUserInputRejectsBadTargets(t *testing.T) {
 // A mistake is answered with what is wrong and nothing more than a pointer to
 // the help, so the error stays on the screen.
 func TestProcessUserInputRejectsBadFlags(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		args string
 		want string
@@ -208,6 +228,8 @@ func TestProcessUserInputRejectsBadFlags(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.args, func(t *testing.T) {
+			t.Parallel()
+
 			out, errOut, code := runCase(t, "TestProcessUserInputRejectsBadFlags", tt.args)
 			if code != 1 {
 				t.Errorf("exited with %d, want 1. Output:\n%s%s", code, out, errOut)
