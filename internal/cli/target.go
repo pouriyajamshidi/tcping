@@ -71,17 +71,17 @@ type probeTarget struct {
 	url      string // Full URL, HTTP(S) targets only.
 }
 
-// schemeProtocol reports the protocol implied by target's URL scheme, and
-// whether it had one we handle at all.
-func schemeProtocol(target string) (config.Protocol, bool) {
-	switch {
-	case strings.HasPrefix(target, "http://"):
+// schemeProtocol reports the protocol implied by a URL scheme, in upper or
+// lower case, and whether it is one we handle at all.
+func schemeProtocol(scheme string) (config.Protocol, bool) {
+	switch strings.ToLower(scheme) {
+	case "http":
 		return config.HTTP, true
-	case strings.HasPrefix(target, "https://"):
+	case "https":
 		return config.HTTPS, true
-	case strings.HasPrefix(target, "udp://"):
+	case "udp":
 		return config.UDP, true
-	case strings.HasPrefix(target, "tcp://"):
+	case "tcp":
 		return config.TCP, true
 	default:
 		return "", false
@@ -120,9 +120,9 @@ func checkIPv6URL(rawURL string) error {
 // parseTarget picks the protocol from the user input: an
 // http:// or https:// prefix means an HTTP probe, a udp:// one means a UDP
 // probe, and a tcp:// one or no prefix at all is the plain TCP probe tcping
-// has always done. HTTP gets a default port (80 or 443) but it can still be
-// overridden by the URL's own port or a trailing port argument. TCP and UDP
-// have no default port.
+// has always done. Any other prefix is refused. HTTP gets a default port (80
+// or 443) but it can still be overridden by the URL's own port or a trailing
+// port argument. TCP and UDP have no default port.
 func parseTarget(args []string) (probeTarget, error) {
 	if len(args) == 0 {
 		return probeTarget{}, nil
@@ -132,13 +132,18 @@ func parseTarget(args []string) (probeTarget, error) {
 		return probeTarget{}, fmt.Errorf("unexpected argument %q, give only the host and the port", args[2])
 	}
 
-	protocol, isURL := schemeProtocol(args[0])
+	scheme, _, isURL := strings.Cut(args[0], "://")
 	if !isURL {
 		host, port, err := parseHostPortArgs(args)
 		if err != nil {
 			return probeTarget{}, err
 		}
 		return probeTarget{hostname: host, port: port, protocol: config.TCP}, nil
+	}
+
+	protocol, supported := schemeProtocol(scheme)
+	if !supported {
+		return probeTarget{}, fmt.Errorf("%q is not supported, use tcp://, udp://, http:// or https://, or leave it out", scheme+"://")
 	}
 
 	if err := checkIPv6URL(args[0]); err != nil {

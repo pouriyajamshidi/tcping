@@ -45,6 +45,7 @@
 - improvement: a hostname lookup that fails after startup, under `--resolve-every-probe` or `-r`, is counted instead of only printed. The summary adds the count to the `hostname` line when there were any, as in `1 lookup failed`, the JSON statistics gained a `hostnameResolveFailures` field, CSV a `Hostname Resolve Failures` row, sqlite3 a `hostname_resolve_failures` column, InfluxDB a `hostname_resolution_failures` field and OTLP a `tcping_hostname_resolution_failures_total` counter, and both dashboards show it as failed lookups in The run so far and as a Failed lookups graph in the Name resolution row. tcping keeps probing the last address it had, as before
 - improvement: refuse a timeout or an interval of more than one day (86400 seconds), with an error that says so. `-t 10000000000` used to say `No reply` for an open port, and a huge `-i` was refused for not being "more than 0 seconds"
 - fix: `total_packet_loss_percent` in the sqlite3 output is rounded to two decimals, like in the other outputs that sum up a run, so 2 failed probes out of 6 give `33.33` instead of `33.3333358764648`
+- improvement: a target with a scheme tcping does not support, as in `tcping ftp://example.com:21`, gets an error that names the scheme and lists the ones that work, instead of one about a missing or invalid port
 - refactor: drop `TimeFormat` constants in favor of stdlib's `time.DateTime`
 - refactor: drop `HourFormat` constants in favor of stdlib's `time.TimeOnly`
 - templates: improve pull and bug report templates
