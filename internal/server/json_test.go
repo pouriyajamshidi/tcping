@@ -64,12 +64,14 @@ func post(t *testing.T, address, body string) int {
 
 	var lastErr error
 
-	for range 20 {
+	deadline := time.Now().Add(5 * time.Second)
+
+	for time.Now().Before(deadline) {
 		resp, err := client.Post("http://"+address+"/tcping", "application/json", strings.NewReader(body))
 		if err != nil {
 			// The server may not have bound the port yet.
 			lastErr = err
-			time.Sleep(50 * time.Millisecond)
+			time.Sleep(5 * time.Millisecond)
 
 			continue
 		}
@@ -83,6 +85,21 @@ func post(t *testing.T, address, body string) int {
 	t.Fatalf("the server never answered: %v", lastErr)
 
 	return 0
+}
+
+// waitForStop fails the test when a server that was asked to stop returns an
+// error or does not return at all.
+func waitForStop(t *testing.T, done <-chan error) {
+	t.Helper()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("the server returned %v, want nil after a cancel", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the server did not return after the context was cancelled")
+	}
 }
 
 // The events have to come out the way they went in, so that what a probing
@@ -104,9 +121,7 @@ func TestListenJSON_PrintsTheEventsItReceives(t *testing.T) {
 		}()
 		defer func() {
 			cancel()
-			if err := <-done; err != nil {
-				t.Errorf("ListenJSON() failed: %v", err)
-			}
+			waitForStop(t, done)
 		}()
 
 		for _, event := range events {
@@ -138,13 +153,16 @@ func TestListenJSON_RefusesWhatIsNotAnEvent(t *testing.T) {
 		}()
 		defer func() {
 			cancel()
-			if err := <-done; err != nil {
-				t.Errorf("ListenJSON() failed: %v", err)
-			}
+			waitForStop(t, done)
 		}()
 
 		if status := post(t, address, "not json at all"); status != http.StatusBadRequest {
 			t.Errorf("status = %d, want %d", status, http.StatusBadRequest)
+		}
+
+		tooBig := `"` + strings.Repeat("a", maxEventSize) + `"`
+		if status := post(t, address, tooBig); status != http.StatusBadRequest {
+			t.Errorf("status for a too big event = %d, want %d", status, http.StatusBadRequest)
 		}
 
 		client := &http.Client{Timeout: 2 * time.Second}
@@ -166,30 +184,14 @@ func TestListenJSON_RefusesWhatIsNotAnEvent(t *testing.T) {
 	}
 }
 
-func TestListenJSON_StopsWhenCancelled(t *testing.T) {
-	address := freeTCPAddress(t)
+func TestListenJSON_FailsOnAnAddressItCannotBind(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("failed to occupy a TCP port: %v", err)
+	}
+	defer listener.Close()
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	stopped := make(chan error, 1)
-	go func() {
-		stopped <- ListenJSON(ctx, address)
-	}()
-
-	// Wait until it is really listening, so the cancel below cannot land
-	// before the server exists. What is sent is refused on purpose, so
-	// nothing of this test ends up on the terminal.
-	post(t, address, "not an event")
-
-	cancel()
-
-	select {
-	case err := <-stopped:
-		if err != nil {
-			t.Errorf("ListenJSON() returned %v, want nil after a cancel", err)
-		}
-	case <-time.After(2 * time.Second):
-		t.Error("ListenJSON() did not return after the context was cancelled")
+	if err := ListenJSON(context.Background(), listener.Addr().String()); err == nil {
+		t.Fatal("ListenJSON() error = nil, want an error since the port is already in use")
 	}
 }
