@@ -141,6 +141,7 @@
 - fix: `--no-color` now says the same as the colored output in the summary. It printed `total uptime:` unaligned with `total downtime:` below it, and left the colon off `retried to resolve hostname`
 - feat: add shell completions for `bash`, `zsh`, `fish` and `PowerShell`, which tcping prints with `--completions <shell>`, e.g. `tcping --completions fish > ~/.config/fish/completions/tcping.fish`. They complete the flags, the interface names for `-I` and the file names for `--csv` and `--sqlite`. Windows PowerShell 5.1 only completes the `--` flags, so single-dash flags like `-i` need PowerShell 7. The Linux packages, Homebrew, the AUR package and the Nix flake install them for you
 - feat: `--help` and `--version` now show the author and the repository
+- improvement: `--help` lists the flags in groups, such as Probing and Name resolution, instead of from A to Z, and shows which of them take a value, as in `--csv <file>`. It also says that only one output can be used, what the exit status means and that **Enter** shows the statistics
 
 ## v2.8.0 - 2026-05-11
 

@@ -67,7 +67,7 @@ func TestProcessUserInputHelp(t *testing.T) {
 				t.Errorf("exited with %d, want 0. Output:\n%s%s", code, out, errOut)
 			}
 
-			if !strings.Contains(out, "[optional flags]") || !strings.Contains(out, "-resolve-every-probe") {
+			if !strings.Contains(out, "\nProbing:\n") || !strings.Contains(out, "--resolve-every-probe") {
 				t.Errorf("the flags were not printed on stdout. Output:\n%s", out)
 			}
 
