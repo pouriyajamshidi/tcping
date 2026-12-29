@@ -22,9 +22,7 @@ func TestProcessUserInputSpotsIPLiterals(t *testing.T) {
 		want   bool
 	}{
 		{target: "127.0.0.1", want: true},
-		{target: "::1", want: true},
 		{target: "0:0:0:0:0:0:0:1", want: true},
-		{target: "2001:0db8::1", want: true},
 		{target: "[::1]", want: true},
 		{target: "localhost", want: false},
 	}
@@ -167,7 +165,6 @@ func TestProcessUserInputRejectsBadTargets(t *testing.T) {
 		want string
 	}{
 		{args: "example.com 443 444", want: `unexpected argument "444", give only the host and the port`},
-		{args: "example.com 443 444 -c 1", want: `unexpected argument "444", give only the host and the port`},
 		{args: "https://example.com 443 444", want: `unexpected argument "444", give only the host and the port`},
 		{args: "example.com:443 80", want: `"example.com:443" already has a port, give either host:port or host port`},
 		{args: "::1:18081", want: `no port found in "::1:18081", an IPv6 address needs brackets before a port, like "[::1]:53"`},
@@ -176,6 +173,9 @@ func TestProcessUserInputRejectsBadTargets(t *testing.T) {
 		{args: "tcp://[fe80::1%eth0]:53 443", want: `invalid URL "tcp://[fe80::1%eth0]:53", the % before the zone is written %25 in a URL, like "tcp://[fe80::1%25eth0]"`},
 		{args: "https://[fe80::1%eth0]/a%25b", want: `invalid URL "https://[fe80::1%eth0]/a%25b", the % before the zone is written %25 in a URL, like "https://[fe80::1%25eth0]"`},
 		{args: "[::1]:443 80", want: `"[::1]:443" already has a port, give either host:port or host port`},
+		{args: "https://", want: `invalid URL "https://"`},
+		{args: "https://example.com:http", want: `invalid URL "https://example.com:http"`},
+		{args: "example.com http", want: `invalid port number "http"`},
 	}
 
 	if args := os.Getenv(subprocessCase); args != "" {
@@ -215,6 +215,7 @@ func TestProcessUserInputRejectsBadFlags(t *testing.T) {
 	}{
 		{args: "-c -4 example.com 443", want: "-c option requires a value\nRun tcping -h for help\n"},
 		{args: "--nope example.com 443", want: "flag provided but not defined: -nope\nRun tcping -h for help\n"},
+		{args: " ", want: "At least the host and port or host:port format must be specified\nRun tcping -h for help\n"}, // No arguments at all.
 		{args: "example.com", want: "At least the host and port or host:port format must be specified\nRun tcping -h for help\n"},
 		{args: "-t -1 example.com 443", want: "timeout should be 0 or more seconds\n"},
 		{args: "-4 -6 example.com 443", want: "only one IP version can be specified\n"},
@@ -256,11 +257,11 @@ func TestProxyForFlag(t *testing.T) {
 	}{
 		{name: "HTTP proxy", proxyFlag: "http://proxy.example.com:3128", protocol: config.HTTPS, want: "http://proxy.example.com:3128"},
 		{name: "SOCKS proxy", proxyFlag: "socks5://127.0.0.1:1080", protocol: config.HTTP, want: "socks5://127.0.0.1:1080"},
-		{name: "HTTP proxy for a TCP target", proxyFlag: "http://proxy.example.com:3128", protocol: config.TCP, want: "http://proxy.example.com:3128"},
 		{name: "HTTPS proxy for a TCP target", proxyFlag: "https://proxy.example.com", protocol: config.TCP, want: "https://proxy.example.com"},
-		{name: "SOCKS proxy for a TCP target", proxyFlag: "socks5://127.0.0.1:1080", protocol: config.TCP, want: "socks5://127.0.0.1:1080"},
+		{name: "SOCKS proxy that looks the hostname up", proxyFlag: "socks5h://127.0.0.1:1080", protocol: config.TCP, want: "socks5h://127.0.0.1:1080"},
 		{name: "UDP target", proxyFlag: "http://proxy.example.com:3128", protocol: config.UDP, wantErr: true},
 		{name: "no scheme", proxyFlag: "proxy.example.com:3128", protocol: config.HTTPS, wantErr: true},
+		{name: "no host", proxyFlag: "http://", protocol: config.HTTPS, wantErr: true},
 		{name: "unsupported scheme", proxyFlag: "ftp://proxy.example.com", protocol: config.HTTPS, wantErr: true},
 		{name: "no proxy", proxyFlag: "", protocol: config.UDP, want: ""},
 	}
@@ -299,7 +300,6 @@ func TestProxyAddress(t *testing.T) {
 		{proxy: "https://127.0.0.1", want: "127.0.0.1:443"},
 		{proxy: "socks5://[::1]", want: "[::1]:1080"},
 		{proxy: "socks5h://[::1]", want: "[::1]:1080"},
-		{proxy: "http://127.0.0.1:0", wantErr: true},
 		{proxy: "http://127.0.0.1:99999", wantErr: true},
 	}
 

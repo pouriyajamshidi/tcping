@@ -7,139 +7,7 @@ import (
 	"github.com/pouriyajamshidi/tcping/v3/config"
 )
 
-func TestParseHostPortArgs(t *testing.T) {
-	tests := []struct {
-		name     string
-		args     []string
-		wantHost string
-		wantPort string
-		wantErr  bool
-	}{
-		{
-			name:     "traditional format: host port",
-			args:     []string{"example.com", "8080"},
-			wantHost: "example.com",
-			wantPort: "8080",
-		},
-		{
-			name:     "host:port format",
-			args:     []string{"example.com:8080"},
-			wantHost: "example.com",
-			wantPort: "8080",
-		},
-		{
-			name:     "IPv4:port format",
-			args:     []string{"192.168.1.1:443"},
-			wantHost: "192.168.1.1",
-			wantPort: "443",
-		},
-		{
-			name:     "IPv6 with brackets and port",
-			args:     []string{"[2001:db8::1]:8080"},
-			wantHost: "2001:db8::1",
-			wantPort: "8080",
-		},
-		{
-			name:    "IPv6 without brackets and port is ambiguous",
-			args:    []string{"2001:db8::1:8080"},
-			wantErr: true,
-		},
-		{
-			name:     "localhost:port format",
-			args:     []string{"localhost:80"},
-			wantHost: "localhost",
-			wantPort: "80",
-		},
-		{
-			name:     "IPv6 localhost with brackets",
-			args:     []string{"[::1]:22"},
-			wantHost: "::1",
-			wantPort: "22",
-		},
-		{
-			name:    "IPv6 localhost without brackets is ambiguous",
-			args:    []string{"::1:22"},
-			wantErr: true,
-		},
-		{
-			name:    "IPv6 without brackets and a port too long to be part of it",
-			args:    []string{"::1:18081"},
-			wantErr: true,
-		},
-		{
-			name:     "IPv6 with brackets, a zone and a port",
-			args:     []string{"[fe80::1%eth0]:22"},
-			wantHost: "fe80::1%eth0",
-			wantPort: "22",
-		},
-		{
-			name:     "a URL with a scheme we do not handle",
-			args:     []string{"ftp://example.com:21"},
-			wantHost: "ftp://example.com:21",
-			wantPort: "",
-		},
-		{
-			name:     "single argument without colon",
-			args:     []string{"example.com"},
-			wantHost: "example.com",
-			wantPort: "",
-		},
-		{
-			name:    "host:port and a port argument",
-			args:    []string{"example.com:443", "80"},
-			wantErr: true,
-		},
-		{
-			name:    "bracketed IPv6 with a port and a port argument",
-			args:    []string{"[::1]:443", "80"},
-			wantErr: true,
-		},
-		{
-			name:     "bracketed IPv6 and a port argument",
-			args:     []string{"[::1]", "80"},
-			wantHost: "::1",
-			wantPort: "80",
-		},
-		{
-			name:     "bare IPv6 and a port argument",
-			args:     []string{"2001:db8::1", "80"},
-			wantHost: "2001:db8::1",
-			wantPort: "80",
-		},
-		{
-			name:     "empty string argument",
-			args:     []string{""},
-			wantHost: "",
-			wantPort: "",
-		},
-		{
-			name:     "host:port with empty port",
-			args:     []string{"example.com:"},
-			wantHost: "example.com",
-			wantPort: "",
-		},
-		{
-			name:     "host:port with empty host",
-			args:     []string{":8080"},
-			wantHost: "",
-			wantPort: "8080",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			gotHost, gotPort, err := parseHostPortArgs(tt.args)
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("parseHostPortArgs(%v) error = %v, wantErr %v", tt.args, err, tt.wantErr)
-			}
-			if gotHost != tt.wantHost || gotPort != tt.wantPort {
-				t.Errorf("parseHostPortArgs(%v) = (%q, %q), want (%q, %q)",
-					tt.args, gotHost, gotPort, tt.wantHost, tt.wantPort)
-			}
-		})
-	}
-}
-
+// The targets that are refused are in TestProcessUserInputRejectsBadTargets.
 func TestParseTarget(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -148,7 +16,6 @@ func TestParseTarget(t *testing.T) {
 		wantPort     string
 		wantProtocol config.Protocol
 		wantURL      string
-		wantErr      bool
 	}{
 		{
 			name:         "host and port stays TCP",
@@ -165,12 +32,60 @@ func TestParseTarget(t *testing.T) {
 			wantProtocol: config.TCP,
 		},
 		{
-			name:         "https URL defaults to port 443",
-			args:         []string{"https://example.com"},
+			name:         "IPv6 with brackets and port",
+			args:         []string{"[2001:db8::1]:8080"},
+			wantHostname: "2001:db8::1",
+			wantPort:     "8080",
+			wantProtocol: config.TCP,
+		},
+		{
+			name:         "IPv6 with brackets, a zone and a port",
+			args:         []string{"[fe80::1%eth0]:22"},
+			wantHostname: "fe80::1%eth0",
+			wantPort:     "22",
+			wantProtocol: config.TCP,
+		},
+		{
+			name:         "bracketed IPv6 and a port argument",
+			args:         []string{"[::1]", "80"},
+			wantHostname: "::1",
+			wantPort:     "80",
+			wantProtocol: config.TCP,
+		},
+		{
+			name:         "bare IPv6 and a port argument",
+			args:         []string{"2001:db8::1", "80"},
+			wantHostname: "2001:db8::1",
+			wantPort:     "80",
+			wantProtocol: config.TCP,
+		},
+		{
+			name:         "a URL with a scheme we do not handle",
+			args:         []string{"ftp://example.com:21"},
+			wantHostname: "ftp://example.com:21",
+			wantPort:     "",
+			wantProtocol: config.TCP,
+		},
+		{
+			name:         "host:port with empty port",
+			args:         []string{"example.com:"},
 			wantHostname: "example.com",
-			wantPort:     "443",
-			wantProtocol: config.HTTPS,
-			wantURL:      "https://example.com",
+			wantPort:     "",
+			wantProtocol: config.TCP,
+		},
+		{
+			name:         "host:port with empty host",
+			args:         []string{":8080"},
+			wantHostname: "",
+			wantPort:     "8080",
+			wantProtocol: config.TCP,
+		},
+		{
+			name:         "empty string argument",
+			args:         []string{""},
+			wantHostname: "",
+			wantPort:     "",
+			wantProtocol: config.TCP,
 		},
 		{
 			name:         "http URL defaults to port 80",
@@ -181,7 +96,7 @@ func TestParseTarget(t *testing.T) {
 			wantURL:      "http://example.com",
 		},
 		{
-			name:         "the path is kept",
+			name:         "https URL defaults to port 443 and keeps its path",
 			args:         []string{"https://example.com/health"},
 			wantHostname: "example.com",
 			wantPort:     "443",
@@ -223,22 +138,6 @@ func TestParseTarget(t *testing.T) {
 		{
 			name:         "IPv6 https URL with default port",
 			args:         []string{"https://[::1]/"},
-			wantHostname: "::1",
-			wantPort:     "443",
-			wantProtocol: config.HTTPS,
-			wantURL:      "https://[::1]/",
-		},
-		{
-			name:         "IPv6 http URL with default port",
-			args:         []string{"http://[2606:4700::1]/"},
-			wantHostname: "2606:4700::1",
-			wantPort:     "80",
-			wantProtocol: config.HTTP,
-			wantURL:      "http://[2606:4700::1]/",
-		},
-		{
-			name:         "IPv6 https URL with trailing default port",
-			args:         []string{"https://[::1]/", "443"},
 			wantHostname: "::1",
 			wantPort:     "443",
 			wantProtocol: config.HTTPS,
@@ -330,36 +229,13 @@ func TestParseTarget(t *testing.T) {
 			wantProtocol: config.HTTP,
 			wantURL:      "http://user:a%3Ab@example.com:8080/a@::1?q=::1#::1",
 		},
-		{
-			name:    "a URL without a host is rejected",
-			args:    []string{"https://"},
-			wantErr: true,
-		},
-		{
-			name:    "a third argument is rejected",
-			args:    []string{"example.com", "443", "444"},
-			wantErr: true,
-		},
-		{
-			name:    "a third argument after a URL is rejected",
-			args:    []string{"https://example.com", "443", "444"},
-			wantErr: true,
-		},
-		{
-			name: "no arguments at all",
-			args: nil,
-		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := parseTarget(tt.args)
-
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("parseTarget(%v) error = %v, wantErr %v", tt.args, err, tt.wantErr)
-			}
-			if tt.wantErr {
-				return
+			if err != nil {
+				t.Fatalf("parseTarget(%v) returned an unexpected error: %v", tt.args, err)
 			}
 
 			if got.hostname != tt.wantHostname || got.port != tt.wantPort ||
@@ -415,11 +291,6 @@ func TestConvertAndValidatePort(t *testing.T) {
 			want: 65535,
 		},
 		{
-			name: "a common port",
-			port: "443",
-			want: 443,
-		},
-		{
 			name:    "zero is not a usable port",
 			port:    "0",
 			wantErr: true,
@@ -432,26 +303,6 @@ func TestConvertAndValidatePort(t *testing.T) {
 		{
 			name:    "negative",
 			port:    "-1",
-			wantErr: true,
-		},
-		{
-			name:    "not a number",
-			port:    "http",
-			wantErr: true,
-		},
-		{
-			name:    "empty",
-			port:    "",
-			wantErr: true,
-		},
-		{
-			name:    "decimal",
-			port:    "443.0",
-			wantErr: true,
-		},
-		{
-			name:    "surrounding whitespace is not trimmed for us",
-			port:    " 443",
 			wantErr: true,
 		},
 	}

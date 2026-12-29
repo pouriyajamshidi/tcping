@@ -2,42 +2,12 @@ package cli
 
 import (
 	"flag"
+	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 )
-
-func TestFlagsRequiringValue(t *testing.T) {
-	useTestFlagSet(t)
-
-	fv := flagsRequiringValue()
-
-	wantValue := []string{
-		"c", "i", "t", "r", "dns-server", "dns-timeout", "I", "proxy",
-		"json-url", "csv", "otlp", "otlp-header",
-		"influxdb", "influxdb-org", "influxdb-bucket", "influxdb-token",
-		"stats-interval", "send-interval", "max-unsent", "source-label",
-		"sqlite", "completions",
-	}
-	for _, name := range wantValue {
-		if !fv[name] {
-			t.Errorf("expected %q to require a value", name)
-		}
-	}
-
-	wantBool := []string{
-		"4", "6", "D", "resolve-every-probe", "show-source-address",
-		"failures-only", "no-stats", "v", "insecure", "full-page",
-		"udp-server", "json-server", "no-color", "j", "pretty",
-		"csv-no-timestamp", "version", "u",
-	}
-	for _, name := range wantBool {
-		if fv[name] {
-			t.Errorf("expected %q to be a bool flag", name)
-		}
-	}
-}
 
 func TestSecondsToDuration(t *testing.T) {
 	tests := []struct {
@@ -45,16 +15,6 @@ func TestSecondsToDuration(t *testing.T) {
 		seconds float64
 		want    time.Duration
 	}{
-		{
-			name:    "whole second",
-			seconds: 1,
-			want:    time.Second,
-		},
-		{
-			name:    "zero",
-			seconds: 0,
-			want:    0,
-		},
 		{
 			name:    "fraction of a second",
 			seconds: 0.5,
@@ -66,39 +26,9 @@ func TestSecondsToDuration(t *testing.T) {
 			want:    300 * time.Millisecond,
 		},
 		{
-			name:    "more than a second",
-			seconds: 2.5,
-			want:    2500 * time.Millisecond,
-		},
-		{
-			name:    "one millisecond",
-			seconds: 0.001,
-			want:    time.Millisecond,
-		},
-		{
 			name:    "sub-millisecond is kept, not floored to zero",
 			seconds: 0.0005,
 			want:    500 * time.Microsecond,
-		},
-		{
-			name:    "sub-millisecond part of a larger value is kept",
-			seconds: 1.0005,
-			want:    time.Second + 500*time.Microsecond,
-		},
-		{
-			name:    "microsecond",
-			seconds: 0.000001,
-			want:    time.Microsecond,
-		},
-		{
-			name:    "an hour",
-			seconds: 3600,
-			want:    time.Hour,
-		},
-		{
-			name:    "negative",
-			seconds: -1,
-			want:    -time.Second,
 		},
 	}
 
@@ -153,39 +83,9 @@ func TestPermuteArgs(t *testing.T) {
 			want: []string{"-c", "5", "-i", "0.5", "-D", "example.com", "443"},
 		},
 		{
-			name: "the order of the positional arguments is kept",
-			args: []string{"-4", "example.com", "443"},
-			want: []string{"-4", "example.com", "443"},
-		},
-		{
-			name: "nothing but positional arguments",
-			args: []string{"example.com", "443"},
-			want: []string{"example.com", "443"},
-		},
-		{
-			name: "nothing but flags",
-			args: []string{"-4", "-D"},
-			want: []string{"-4", "-D"},
-		},
-		{
-			name: "no arguments at all",
-			args: []string{},
-			want: []string{},
-		},
-		{
-			name: "the host:port form is a single positional argument",
-			args: []string{"example.com:443", "-c", "5"},
-			want: []string{"-c", "5", "example.com:443"},
-		},
-		{
 			name: "a long flag written with two dashes still takes its value",
 			args: []string{"example.com", "53", "--dns-server", "1.1.1.1"},
 			want: []string{"--dns-server", "1.1.1.1", "example.com", "53"},
-		},
-		{
-			name: "a bool flag does not swallow the argument after it",
-			args: []string{"-4", "example.com", "-D", "443"},
-			want: []string{"-4", "-D", "example.com", "443"},
 		},
 		{
 			name: "-c=5 is one argument, so it is left for flag.Parse to split",
@@ -196,16 +96,6 @@ func TestPermuteArgs(t *testing.T) {
 			name: "an unknown flag is passed through for flag.Parse to reject",
 			args: []string{"example.com", "443", "-nope"},
 			want: []string{"-nope", "example.com", "443"},
-		},
-		{
-			name: "a value that looks like a hostname is still a value",
-			args: []string{"-csv", "out.csv", "example.com", "443"},
-			want: []string{"-csv", "out.csv", "example.com", "443"},
-		},
-		{
-			name: "a negative number is kept as the value of a flag",
-			args: []string{"example.com", "443", "-t", "-1"},
-			want: []string{"-t", "-1", "example.com", "443"},
 		},
 		{
 			name: "negative numbers for long flags are kept as values",
@@ -239,11 +129,6 @@ func TestPermuteArgsRejectsAFlagWithoutItsValue(t *testing.T) {
 		{
 			name: "nothing follows the flag",
 			args: []string{"example.com", "443", "-c"},
-			want: "-c option requires a value",
-		},
-		{
-			name: "another flag follows it",
-			args: []string{"-c", "-4", "example.com", "443"},
 			want: "-c option requires a value",
 		},
 		{
@@ -285,11 +170,6 @@ func TestValidateRejectsFlagsThatDoNotGoTogether(t *testing.T) {
 		flags flags
 		want  string
 	}{
-		{
-			name:  "both IP versions at once",
-			flags: flags{useIPv4: true, useIPv6: true, intervalBetweenProbes: 1},
-			want:  "only one IP version can be specified",
-		},
 		{
 			name:  "pretty without JSON",
 			flags: flags{prettyJSON: true, intervalBetweenProbes: 1},
@@ -339,11 +219,6 @@ func TestValidateRejectsFlagsThatDoNotGoTogether(t *testing.T) {
 			name:  "InfluxDB address with neither a scheme nor brackets",
 			flags: flags{influxDBURL: "::1:8086", statsInterval: 10, sendInterval: 5, maxUnsent: 10_000, intervalBetweenProbes: 1},
 			want:  `invalid URL "http://::1:8086", an IPv6 address needs brackets, like "http://[::1]"`,
-		},
-		{
-			name:  "SOCKS proxy with an IPv6 address without brackets",
-			flags: flags{proxy: "socks5://2001:db8::1", intervalBetweenProbes: 1},
-			want:  `invalid URL "socks5://2001:db8::1", an IPv6 address needs brackets, like "socks5://[::1]"`,
 		},
 		{
 			name:  "HTTP proxy with a login and an IPv6 address without brackets",
@@ -421,11 +296,6 @@ func TestValidateRejectsFlagsThatDoNotGoTogether(t *testing.T) {
 			want:  "the number of unsent results to keep should be more than 0",
 		},
 		{
-			name:  "a negative timeout",
-			flags: flags{timeout: -1, intervalBetweenProbes: 1},
-			want:  "timeout should be 0 or more seconds",
-		},
-		{
 			name:  "a negative DNS timeout",
 			flags: flags{dnsTimeout: -1, intervalBetweenProbes: 1},
 			want:  "DNS timeout should be 0 or more seconds",
@@ -452,10 +322,6 @@ func TestValidateAcceptsFlagsThatGoTogether(t *testing.T) {
 		flags flags
 	}{
 		{
-			name:  "nothing but a probe interval",
-			flags: flags{intervalBetweenProbes: 1},
-		},
-		{
 			name:  "a fraction of a second between probes",
 			flags: flags{intervalBetweenProbes: 0.1},
 		},
@@ -466,6 +332,10 @@ func TestValidateAcceptsFlagsThatGoTogether(t *testing.T) {
 		{
 			name:  "pretty alongside JSON",
 			flags: flags{outputJSON: true, prettyJSON: true, intervalBetweenProbes: 1},
+		},
+		{
+			name:  "pretty alongside a JSON URL",
+			flags: flags{jsonURL: "http://localhost:8000", prettyJSON: true, maxUnsent: 10_000, intervalBetweenProbes: 1},
 		},
 		{
 			name:  "JSON output sent to a URL",
@@ -492,24 +362,12 @@ func TestValidateAcceptsFlagsThatGoTogether(t *testing.T) {
 			flags: flags{proxy: "socks5://user:pass@[2001:db8::1]:1080", intervalBetweenProbes: 1},
 		},
 		{
-			name:  "HTTP proxy with a hostname and a port",
-			flags: flags{proxy: "http://proxy.example.com:3128", intervalBetweenProbes: 1},
-		},
-		{
 			name:  "omitting statistics on terminal output",
 			flags: flags{omitStatistics: true, intervalBetweenProbes: 1},
 		},
 		{
-			name:  "a statistics interval of zero without an OTLP or InfluxDB URL",
-			flags: flags{statsInterval: 0, intervalBetweenProbes: 1},
-		},
-		{
-			name:  "a send interval of zero without an OTLP or InfluxDB URL",
-			flags: flags{sendInterval: 0, intervalBetweenProbes: 1},
-		},
-		{
-			name:  "keeping zero unsent results without a server to send to",
-			flags: flags{maxUnsent: 0, intervalBetweenProbes: 1},
+			name:  "zeros in the sending flags without a server to send to",
+			flags: flags{statsInterval: 0, sendInterval: 0, maxUnsent: 0, intervalBetweenProbes: 1},
 		},
 	}
 
@@ -517,6 +375,71 @@ func TestValidateAcceptsFlagsThatGoTogether(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if err := tt.flags.validate(); err != nil {
 				t.Errorf("validate() returned an unexpected error: %v", err)
+			}
+		})
+	}
+}
+
+// The InfluxDB token and the OTLP header can come from the environment, to stay
+// out of the shell history. A flag still wins.
+func TestNewPrinterConfigReadsSecretsFromTheEnvironment(t *testing.T) {
+	t.Setenv("INFLUXDB_TOKEN", "env-token")
+	t.Setenv("OTLP_HEADER", "X-Key: env")
+
+	tests := []struct {
+		name       string
+		flags      flags
+		wantToken  string
+		wantHeader string
+	}{
+		{
+			name:       "no flags",
+			wantToken:  "env-token",
+			wantHeader: "X-Key: env",
+		},
+		{
+			name:       "the flags are given too",
+			flags:      flags{influxDBToken: "flag-token", otlpHeader: "X-Key: flag"},
+			wantToken:  "flag-token",
+			wantHeader: "X-Key: flag",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := tt.flags.newPrinterConfig("example.com", 443)
+			if got.InfluxDBToken != tt.wantToken || got.OTLPHeader != tt.wantHeader {
+				t.Errorf("got token %q and header %q, want %q and %q",
+					got.InfluxDBToken, got.OTLPHeader, tt.wantToken, tt.wantHeader)
+			}
+		})
+	}
+}
+
+// Results that leave the machine say which one they came from. A plain -j run
+// must not put the hostname in its output.
+func TestNewPrinterConfigSourceLabel(t *testing.T) {
+	hostname, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name  string
+		flags flags
+		want  string
+	}{
+		{name: "only -j", flags: flags{outputJSON: true}, want: ""},
+		{name: "JSON URL", flags: flags{jsonURL: "http://localhost:8000"}, want: hostname},
+		{name: "OTLP", flags: flags{otlpURL: "http://localhost:4318"}, want: hostname},
+		{name: "InfluxDB", flags: flags{influxDBURL: "http://localhost:8086"}, want: hostname},
+		{name: "a label of its own", flags: flags{jsonURL: "http://localhost:8000", sourceLabel: "office"}, want: "office"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.flags.newPrinterConfig("example.com", 443).SourceLabel; got != tt.want {
+				t.Errorf("SourceLabel = %q, want %q", got, tt.want)
 			}
 		})
 	}

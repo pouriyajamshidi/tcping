@@ -17,14 +17,13 @@ const subprocessCase = "TCPING_TEST_CASE"
 // os.Exit, so running the case in a child is the only way to see what it
 // printed and which status it left with. It returns what went to stdout and
 // to stderr apart, so a test can tell which one a message went to.
-//
-// The race detector makes each child wait a second before it exits, so the
-// tests that use this run in parallel.
 func runCase(t *testing.T, test, caseName string) (stdout, stderr string, exitCode int) {
 	t.Helper()
 
 	cmd := exec.Command(os.Args[0], "-test.run=^"+test+"$")
-	cmd.Env = append(os.Environ(), subprocessCase+"="+caseName)
+	// With -race, a program that exits with 0 sleeps for a second first.
+	// Turn that off in the child.
+	cmd.Env = append(os.Environ(), subprocessCase+"="+caseName, "GORACE=atexit_sleep_ms=0")
 
 	var outBuf, errBuf bytes.Buffer
 	cmd.Stdout = &outBuf

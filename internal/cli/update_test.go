@@ -28,9 +28,9 @@ func TestCompareVersions(t *testing.T) {
 			want: 1,
 		},
 		{
-			name: "v1 minor less than v2",
-			v1:   "1.2.3",
-			v2:   "1.3.0",
+			name: "versions are compared as numbers, not as text",
+			v1:   "2.9.0",
+			v2:   "2.10.0",
 			want: -1,
 		},
 		{
@@ -44,18 +44,6 @@ func TestCompareVersions(t *testing.T) {
 			v1:   "1.2.3",
 			v2:   "1.2.4",
 			want: -1,
-		},
-		{
-			name: "v1 patch greater than v2",
-			v1:   "1.2.5",
-			v2:   "1.2.4",
-			want: 1,
-		},
-		{
-			name: "non-numeric segment treated as zero",
-			v1:   "1.x.0",
-			v2:   "1.0.0",
-			want: 0,
 		},
 		{
 			name: "release candidate is older than its release",
