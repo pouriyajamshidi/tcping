@@ -187,7 +187,7 @@ func TestFormatDuration_UnitPerPart(t *testing.T) {
 
 // TestFormatDuration_SubSecond guards against reporting a gap that really
 // happened as "0 seconds", which is what a Ctrl+C in the middle of a probe
-// used to produce on the "longest outage" line.
+// used to produce on the "longest downtime" line.
 func TestFormatDuration_SubSecond(t *testing.T) {
 	tests := []struct {
 		d    time.Duration

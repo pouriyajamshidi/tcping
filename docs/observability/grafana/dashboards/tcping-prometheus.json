@@ -629,7 +629,7 @@
         "graphMode": "area",
         "textMode": "auto"
       },
-      "description": "One tile per target: how many separate times it went down during the run. Read it next to the total downtime and the longest outage, since a long total can be one long outage or many short ones."
+      "description": "One tile per target: how many separate times it went down during the run. Read it next to the total downtime and the longest downtime, since a long total can be one long outage or many short ones."
     },
     {
       "id": 10,

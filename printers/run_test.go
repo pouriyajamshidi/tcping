@@ -176,19 +176,19 @@ Reply from example.com (93.184.216.34) on port 443 TCP_conn=2 time=2.100 ms
 --- example.com (93.184.216.34) TCPing statistics ---
 6 TCP probes sent to port 443, 33.33% failed
 
-succeeded:       4
-failed:          2 in 1 outage
-last success:    <time>
-last failure:    <time>
-uptime:          3 seconds
-downtime:        2 seconds
-longest uptime:  2 seconds from <time> to <time>
-longest outage:  2 seconds from <time> to <time>
-hostname:        retried 0 times
-rtt:             2.100 min / 2.100 avg / 2.100 max / 0.000 stddev ms
-started:         <time>
-ended:           <time>
-duration:        00:00:05
+succeeded:         4
+failed:            2 in 1 outage
+last success:      <time>
+last failure:      <time>
+uptime:            3 seconds
+downtime:          2 seconds
+longest uptime:    2 seconds from <time> to <time>
+longest downtime:  2 seconds from <time> to <time>
+hostname:          retried 0 times
+rtt:               2.100 min / 2.100 avg / 2.100 max / 0.000 stddev ms
+started:           <time>
+ended:             <time>
+duration:          00:00:05
 
 `
 
@@ -209,16 +209,16 @@ No reply from 93.184.216.34 on port 443 TCP_conn=2
 --- 93.184.216.34 TCPing statistics ---
 2 TCP probes sent to port 443, 100.00% failed
 
-succeeded:       0
-failed:          2 in 1 outage
-last success:    never
-last failure:    <time>
-uptime:          0 seconds
-downtime:        1 second
-longest outage:  1 second from <time> to <time>
-started:         <time>
-ended:           <time>
-duration:        00:00:01
+succeeded:         0
+failed:            2 in 1 outage
+last success:      never
+last failure:      <time>
+uptime:            0 seconds
+downtime:          1 second
+longest downtime:  1 second from <time> to <time>
+started:           <time>
+ended:             <time>
+duration:          00:00:01
 
 `
 
@@ -227,7 +227,7 @@ duration:        00:00:01
 	}
 }
 
-// A summary with more downtime than its longest outage is not a bug, it is a
+// A summary with more downtime than its longest downtime is not a bug, it is a
 // run with more than one outage. The count is what says so, and it has to
 // cover an opening failure, which starts a downtime before anything was up.
 func TestRunTranscript_OutageCount(t *testing.T) {
@@ -237,7 +237,7 @@ func TestRunTranscript_OutageCount(t *testing.T) {
 	}.run(t)
 
 	wantLines(t, out,
-		"failed:          3 in 2 outages\n",
+		"failed:            3 in 2 outages\n",
 	)
 }
 
@@ -249,13 +249,13 @@ func TestRunTranscript_SummaryOfARunThatNeverFailed(t *testing.T) {
 
 	wantLines(t, out,
 		"4 TCP probes sent to port 443, 0.00% failed\n",
-		"\nfailed:          0\n",
-		"\nlast failure:    never\n",
-		"\nuptime:          3 seconds\n",
-		"\ndowntime:        0 seconds\n",
-		"\nlongest uptime:  3 seconds from ",
+		"\nfailed:            0\n",
+		"\nlast failure:      never\n",
+		"\nuptime:            3 seconds\n",
+		"\ndowntime:          0 seconds\n",
+		"\nlongest uptime:    3 seconds from ",
 	)
-	wantNoLines(t, out, "longest outage:")
+	wantNoLines(t, out, "longest downtime:")
 }
 
 // Pressing "Enter" mid-run has to report the run as it stands, not as if it
@@ -276,8 +276,8 @@ func TestRunTranscript_MidRunSummary(t *testing.T) {
 		t.Fatalf("no summary in the output:\n%s", out)
 	}
 
-	wantLines(t, midRun, "\nuptime:          2 seconds\n", "\nlongest uptime:  2 seconds from ")
-	wantLines(t, final, "\nuptime:          5 seconds\n", "\nended:           ")
+	wantLines(t, midRun, "\nuptime:            2 seconds\n", "\nlongest uptime:    2 seconds from ")
+	wantLines(t, final, "\nuptime:            5 seconds\n", "\nended:             ")
 
 	// The run has not ended, so it has no end time to report.
 	if strings.Contains(midRun, "\nended:") {
