@@ -13,6 +13,12 @@ updates:
     schedule:
       interval: "weekly"
       day: "sunday"
+    # The CodeQL steps fail when their versions differ, so they are bumped in
+    # one pull request.
+    groups:
+      codeql:
+        patterns:
+          - "github/codeql-action/*"
   # The golang base image in the Dockerfile.
   - package-ecosystem: "docker"
     directory: "/"
