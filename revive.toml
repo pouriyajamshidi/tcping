@@ -1,6 +1,6 @@
 # Revive configuration for tcping.
 #
-# Used by "make lint" and by the Lint GitHub workflow, so a local run and a
+# Used by "make lint" and by the Test GitHub workflow, so a local run and a
 # CI run report exactly the same thing.
 #
 # Every rule revive ships with is on by default. Anything we do not want is
