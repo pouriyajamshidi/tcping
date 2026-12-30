@@ -46,6 +46,7 @@
 - improvement: refuse a timeout or an interval of more than one day (86400 seconds), with an error that says so. `-t 10000000000` used to say `No reply` for an open port, and a huge `-i` was refused for not being "more than 0 seconds"
 - fix: `total_packet_loss_percent` in the sqlite3 output is rounded to two decimals, like in the other outputs that sum up a run, so 2 failed probes out of 6 give `33.33` instead of `33.3333358764648`
 - improvement: a target with a scheme tcping does not support, as in `tcping ftp://example.com:21`, gets an error that names the scheme and lists the ones that work, instead of one about a missing or invalid port
+- improvement: the JSON `probe` event gained a `protocol` field, like the `start` and `statistics` events have. A failed HTTP probe used to look the same as a failed TCP probe to the same host and port, so the two could not be told apart when the events of several runs landed in one place
 - refactor: drop `TimeFormat` constants in favor of stdlib's `time.DateTime`
 - refactor: drop `HourFormat` constants in favor of stdlib's `time.TimeOnly`
 - templates: improve pull and bug report templates

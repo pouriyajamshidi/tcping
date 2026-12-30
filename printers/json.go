@@ -70,6 +70,7 @@ type jsonProbe struct {
 	Hostname    string   `json:"hostname,omitempty"`
 	IP          string   `json:"ipAddress,omitempty"`
 	Port        uint16   `json:"port"`
+	Protocol    string   `json:"protocol"`
 	Success     bool     `json:"success"`
 	Latency     *float64 `json:"latency,omitempty"`
 	Source      string   `json:"sourceAddress,omitempty"`
@@ -257,6 +258,7 @@ func (p *JSONPrinter) printProbe(s *stats.Statistics, succeeded bool) {
 		Hostname: hostname,
 		IP:       s.IPStr(),
 		Port:     s.Port,
+		Protocol: string(s.Protocol),
 		Success:  succeeded,
 		HTTP:     newJSONHTTP(s),
 		UDP:      newJSONUDP(s),

@@ -362,16 +362,16 @@ func TestRunTranscript_JSONEvents(t *testing.T) {
 	// why. A refusal is left off the terminal line, but a program reading the
 	// JSON gets it too.
 	want := `{"type":"start","data":{"hostname":"example.com","port":443,"protocol":"TCP","nameResolutionDurationMs":"12.000"}}
-{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"success":true,"latency":2.1,"connections":1}}
-{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"success":true,"latency":2.1,"connections":2}}
-{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"success":false,"connections":1,"endedUptime":"2 seconds","reason":"connection refused"}}
-{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"success":false,"connections":2,"reason":"connection refused"}}
+{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"protocol":"TCP","success":true,"latency":2.1,"connections":1}}
+{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"protocol":"TCP","success":true,"latency":2.1,"connections":2}}
+{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"protocol":"TCP","success":false,"connections":1,"endedUptime":"2 seconds","reason":"connection refused"}}
+{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"protocol":"TCP","success":false,"connections":2,"reason":"connection refused"}}
 {"type":"statistics","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"protocol":"TCP",` +
 		`"totalProbes":4,"successfulProbes":2,"unsuccessfulProbes":2,"outages":1,"packetLossPercent":50,"lastSuccessfulProbe":"<time>","lastUnsuccessfulProbe":"<time>",` +
 		`"totalUptime":"2 seconds","totalDowntime":"1 second","longestUptime":"2 seconds","longestDowntime":"1 second","latencyMin":2.1,"latencyAvg":2.1,"latencyMax":2.1,"latencyStdDev":0,` +
 		`"startTime":"<time>","duration":"00:00:03"}}
-{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"success":true,"latency":2.1,"connections":1,"endedDowntime":"2 seconds"}}
-{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"success":true,"latency":2.1,"connections":2}}
+{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"protocol":"TCP","success":true,"latency":2.1,"connections":1,"endedDowntime":"2 seconds"}}
+{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"protocol":"TCP","success":true,"latency":2.1,"connections":2}}
 {"type":"statistics","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"protocol":"TCP",` +
 		`"totalProbes":6,"successfulProbes":4,"unsuccessfulProbes":2,"outages":1,"packetLossPercent":33.33,"lastSuccessfulProbe":"<time>","lastUnsuccessfulProbe":"<time>",` +
 		`"totalUptime":"3 seconds","totalDowntime":"2 seconds","longestUptime":"2 seconds","longestDowntime":"2 seconds","latencyMin":2.1,"latencyAvg":2.1,"latencyMax":2.1,"latencyStdDev":0,` +
@@ -397,7 +397,7 @@ func TestRunTranscript_JSONIPTargetThatNeverAnswered(t *testing.T) {
 	})
 
 	want := `{"type":"start","data":{"hostname":"93.184.216.34","port":443,"protocol":"TCP"}}
-{"type":"probe","data":{"ipAddress":"93.184.216.34","port":443,"success":false,"connections":1,"reason":"connection refused"}}
+{"type":"probe","data":{"ipAddress":"93.184.216.34","port":443,"protocol":"TCP","success":false,"connections":1,"reason":"connection refused"}}
 {"type":"statistics","data":{"ipAddress":"93.184.216.34","port":443,"protocol":"TCP",` +
 		`"totalProbes":1,"successfulProbes":0,"unsuccessfulProbes":1,"outages":1,"packetLossPercent":100,"lastUnsuccessfulProbe":"<time>",` +
 		`"totalUptime":"0 seconds","totalDowntime":"2.100 ms","longestDowntime":"2.100 ms",` +
@@ -406,6 +406,28 @@ func TestRunTranscript_JSONIPTargetThatNeverAnswered(t *testing.T) {
 
 	if got := maskTimes(out); got != want {
 		t.Errorf("events =\n%s\nwant =\n%s", got, want)
+	}
+}
+
+// Events from several runs can land in one place, so every probe has to say
+// which protocol it used. A failed HTTP probe looks the same as a failed TCP
+// one without it.
+func TestRunTranscript_JSONProbeProtocol(t *testing.T) {
+	for _, protocol := range []config.Protocol{config.TCP, config.HTTP, config.HTTPS, config.UDP} {
+		t.Run(string(protocol), func(t *testing.T) {
+			out := captureStdout(t, func() {
+				scriptedRun{
+					printer:  jsonTestPrinter(t, Config{}),
+					outcomes: []bool{true, false},
+					protocol: protocol,
+				}.run(t)
+			})
+
+			wantLines(t, out,
+				`{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"protocol":"`+string(protocol)+`","success":true,`,
+				`{"type":"probe","data":{"hostname":"example.com","ipAddress":"93.184.216.34","port":443,"protocol":"`+string(protocol)+`","success":false,`,
+			)
+		})
 	}
 }
 
