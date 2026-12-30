@@ -75,6 +75,7 @@ jobs:
             sed -i "s|^$var := .*|$var := $latest|" Makefile
             git commit --quiet -am "bump $name to ${latest##*:}"
             git push --quiet origin "$branch"
+            # shellcheck disable=SC2016
             gh pr create --base "$BASE_BRANCH" --head "$branch" \
               --title "Bump $name from ${current##*:} to ${latest##*:}" \
               --body "$(printf 'The Makefile pinned `%s` at `%s`, and `%s` is out.\n\n%s' \
