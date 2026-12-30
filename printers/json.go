@@ -153,8 +153,7 @@ func newJSONHTTP(s *stats.Statistics) *jsonHTTP {
 
 	if s.HTTP.BodyRead {
 		h.DownloadMs = stats.FormatMs(s.HTTP.DownloadDuration)
-		pageBytes := s.HTTP.BodySize
-		h.PageBytes = &pageBytes
+		h.PageBytes = new(s.HTTP.BodySize)
 	}
 
 	return h

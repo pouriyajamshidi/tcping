@@ -213,18 +213,18 @@ func NewSQLitePrinter(cfg Config) (*SQLitePrinter, error) {
 
 	if filePath != ":memory:" {
 		if err := sqlitex.Execute(conn, "PRAGMA synchronous=NORMAL;", &sqlitex.ExecOptions{}); err != nil {
-			conn.Close()
+			_ = conn.Close()
 			return nil, fmt.Errorf("error configuring the database: %w", err)
 		}
 	}
 
 	if err := sqlitex.Execute(conn, fmt.Sprintf(probeTableSchema, probeTableName), &sqlitex.ExecOptions{}); err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, fmt.Errorf("error creating the data table: %w", err)
 	}
 
 	if err := sqlitex.Execute(conn, fmt.Sprintf(statsTableSchema, statsTableName), &sqlitex.ExecOptions{}); err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, fmt.Errorf("error creating the statistics table: %w", err)
 	}
 
