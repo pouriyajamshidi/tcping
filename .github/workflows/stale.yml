@@ -7,6 +7,9 @@ jobs:
   stale:
     runs-on: ubuntu-latest
     permissions:
+      # lets it delete the state it saved in the Actions cache. Without this an
+      # old state stays forever, and everything listed in it is skipped.
+      actions: write
       pull-requests: write
     steps:
       - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
