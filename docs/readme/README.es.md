@@ -474,13 +474,13 @@ Las opciones pueden ir antes o después del destino, con uno o dos guiones (`-c 
 | `--influxdb-bucket <bucket>` |                | Bucket de InfluxDB (obligatorio con `--influxdb`)                                              |
 | `--influxdb-token <token>`   |                | Token de la API de InfluxDB (obligatorio con `--influxdb`; o define `INFLUXDB_TOKEN`)          |
 | `--stats-interval <seconds>` | `10`           | Cada cuánto enviar las estadísticas a OTLP o InfluxDB                                          |
-| `--send-interval <seconds>`  | `5`            | Cada cuánto enviar las métricas acumuladas a OTLP o InfluxDB                                   |
+| `--send-interval <seconds>`  | `5`            | Espera máxima antes de enviar métricas a OTLP o InfluxDB, un lote lleno se envía antes         |
 | `--max-unsent <n>`           | `10000`        | Máximo de resultados guardados cuando el servidor remoto está caído (`--json-url`/OTLP/Influx) |
 | `--source-label <name>`      | nombre de host | Nombre de la máquina que llevan los eventos JSON y las métricas enviadas                       |
 
 > [!NOTE]
 > - Las estadísticas se envían junto con un sondeo, así que un `-i` largo las retrasa.
-> - `--max-unsent` ocupa hasta unos 5 MB de memoria por cada `10.000` resultados. Auméntalo si usas un `--send-interval` largo, o se pueden perder los resultados más antiguos.
+> - `--max-unsent` ocupa hasta unos 5 MB de memoria por cada `10.000` resultados. Auméntalo para cubrir caídas más largas, o se pueden perder los resultados más antiguos.
 
 ### Escucha
 

@@ -29,7 +29,9 @@ const (
 	defaultInfluxDBSendInterval = 5 * time.Second
 
 	// The most lines a single write carries, so lines that piled up while
-	// InfluxDB was down go out in writes of a sane size once it is back.
+	// InfluxDB was down go out in writes of a sane size once it is back. When
+	// this many are waiting, they are written without waiting for the
+	// interval.
 	influxDBBatchSize = 1000
 
 	influxDBWritePath = "/api/v2/write"
@@ -54,7 +56,8 @@ var influxDBStringEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
 // there is nothing here that needs a client library.
 //
 // The lines are not written as each probe ends. They wait in a sendQueue,
-// which writes them in batches every few seconds from a goroutine of its own.
+// which writes them in batches from a goroutine of its own: every few seconds,
+// or as soon as a batch is full.
 type InfluxDBPrinter struct {
 	client   *http.Client
 	endpoint string

@@ -90,6 +90,8 @@ const (
 
 	// The most metrics a single send carries, so metrics that piled up while
 	// the endpoint was down go out in sends of a sane size once it is back.
+	// When this many are waiting, they are sent without waiting for the
+	// interval.
 	otlpBatchSize = 1000
 
 	otlpMetricsPath = "/v1/metrics"
@@ -115,7 +117,8 @@ func unixNano(t time.Time) string {
 // a run shows up as a graph rather than as lines of text.
 //
 // The metrics are not sent as each probe ends. They wait in a sendQueue,
-// which sends them in batches every few seconds from a goroutine of its own.
+// which sends them in batches from a goroutine of its own: every few seconds,
+// or as soon as a batch is full.
 type OTLPPrinter struct {
 	client    *http.Client
 	endpoint  string

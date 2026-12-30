@@ -474,13 +474,13 @@ export INFLUXDB_TOKEN=your-api-token &&
 | `--influxdb-bucket <bucket>` |         | InfluxDB 存储桶（使用 `--influxdb` 时必需）                            |
 | `--influxdb-token <token>`   |         | InfluxDB API 令牌（使用 `--influxdb` 时必需；或设置 `INFLUXDB_TOKEN`） |
 | `--stats-interval <seconds>` | `10`    | 向 OTLP 或 InfluxDB 发送统计摘要的频率                                 |
-| `--send-interval <seconds>`  | `5`     | 向 OTLP 或 InfluxDB 发送缓存指标的频率                                 |
+| `--send-interval <seconds>`  | `5`     | 指标发往 OTLP 或 InfluxDB 前的最长等待时间，满一批会提前发送           |
 | `--max-unsent <n>`           | `10000` | 远程服务器宕机时最多缓存的结果数（`--json-url`/OTLP/Influx）           |
 | `--source-label <name>`      | 主机名  | 附加到 JSON 事件和远程指标的机器名称                                   |
 
 > [!NOTE]
 > - 统计信息随探测一起发送，因此较长的 `-i` 会使其延迟。
-> - `--max-unsent` 每 `10,000` 个结果最多占用约 5 MB 内存。如果 `--send-interval` 较长，请调大该值，否则最旧的结果可能会被丢弃。
+> - `--max-unsent` 每 `10,000` 个结果最多占用约 5 MB 内存。如需应对更长的宕机，请调大该值，否则最旧的结果可能会被丢弃。
 
 ### 监听
 

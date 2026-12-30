@@ -21,10 +21,11 @@ type sendQueue[T any] struct {
 	send       func(batch []T) (retry bool)
 	printError func(format string, args ...any)
 
-	// How often what is waiting is sent. Zero sends it as soon as it is
-	// added.
+	// How long what is waiting is held before it is sent, unless a full batch
+	// is there sooner. Zero sends it as soon as it is added.
 	every time.Duration
-	// The most results a single send carries.
+	// The most results a single send carries, and how many have to be waiting
+	// to send them before the interval is over.
 	batchSize int
 	// The most results held while the backend cannot be reached. Past that
 	// the oldest are dropped, so a backend that stays down does not make
@@ -35,19 +36,25 @@ type sendQueue[T any] struct {
 	pending []T
 	dropped int // How many were thrown away since that was last reported.
 
-	// Told about every add, in case it has to be sent right away.
+	// Told about every add, in case that filled a batch or there is no
+	// interval to wait for.
 	added   chan struct{}
 	stop    chan struct{}
 	stopped chan struct{}
 }
 
-// newSendQueue starts a sendQueue that hands what it is given to send, every
-// so often or right away, at most batchSize results at a time. It holds at
-// most maxUnsent results, or defaultMaxUnsent when that is zero.
+// newSendQueue starts a sendQueue that hands what it is given to send, right
+// away when every is zero, and otherwise once per interval or as soon as
+// batchSize results are waiting. It sends at most batchSize results at a time
+// and holds at most maxUnsent, or defaultMaxUnsent when that is zero.
 func newSendQueue[T any](every time.Duration, batchSize, maxUnsent int, send func([]T) bool, printError func(string, ...any)) *sendQueue[T] {
 	if maxUnsent <= 0 {
 		maxUnsent = defaultMaxUnsent
 	}
+
+	// No more than maxUnsent are ever waiting, so a larger batch would never
+	// fill up.
+	batchSize = min(batchSize, maxUnsent)
 
 	q := &sendQueue[T]{
 		send:       send,
@@ -90,7 +97,8 @@ func (q *sendQueue[T]) trim() {
 }
 
 // run sends what is waiting until close is called: as soon as it is added
-// when every is zero, and once per interval otherwise.
+// when every is zero, and otherwise once per interval or as soon as a batch is
+// full, whichever comes first.
 func (q *sendQueue[T]) run() {
 	defer close(q.stopped)
 
@@ -109,15 +117,34 @@ func (q *sendQueue[T]) run() {
 	ticker := time.NewTicker(q.every)
 	defer ticker.Stop()
 
+	// A failed send leaves its batch waiting, so while the backend is down a
+	// batch can be full at every add. Only the interval tries again then, or
+	// every probe would end in a send and an error.
+	failed := false
+
 	for {
 		select {
 		case <-q.stop:
 			return
 
 		case <-ticker.C:
-			q.flush()
+			failed = !q.flush()
+
+		case <-q.added:
+			if !failed && q.batchIsFull() {
+				failed = !q.flush()
+			}
 		}
 	}
+}
+
+// batchIsFull says whether enough results are waiting to send them before the
+// interval is over.
+func (q *sendQueue[T]) batchIsFull() bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+
+	return len(q.pending) >= q.batchSize
 }
 
 // flush sends everything waiting, a batch at a time, and reports whether all

@@ -474,13 +474,13 @@ Flags can go before or after the target, with one or two dashes (`-c 5` and `--c
 | `--influxdb-bucket <bucket>` |          | InfluxDB bucket (required with `--influxdb`)                                  |
 | `--influxdb-token <token>`   |          | InfluxDB API token (required with `--influxdb`; or set `INFLUXDB_TOKEN`)      |
 | `--stats-interval <seconds>` | `10`     | How often to send summary stats to OTLP or InfluxDB                           |
-| `--send-interval <seconds>`  | `5`      | How often to flush buffered metrics to OTLP or InfluxDB                       |
+| `--send-interval <seconds>`  | `5`      | Longest wait before sending to OTLP or InfluxDB, a full batch goes sooner     |
 | `--max-unsent <n>`           | `10000`  | Max buffered results when the remote server is down (`--json-url`/OTLP/Influx)|
 | `--source-label <name>`      | hostname | Machine name attached to JSON events and remote metrics                       |
 
 > [!NOTE]
 > - Statistics are sent along with a probe, so a long `-i` delays them.
-> - `--max-unsent` takes up to about 5 MB of memory per `10,000` results. Raise it if you use a long `--send-interval`, or the oldest results may be dropped.
+> - `--max-unsent` takes up to about 5 MB of memory per `10,000` results. Raise it to cover longer outages, or the oldest results may be dropped.
 
 ### Listening
 

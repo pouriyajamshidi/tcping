@@ -351,7 +351,8 @@ func registerFlags() *flags {
 	flag.Float64Var(&f.sendInterval,
 		"send-interval",
 		5,
-		"How often to send the results. Default: 5")
+		`The longest to wait before sending the results.
+		A full batch is sent sooner. Default: 5`)
 
 	flag.IntVar(&f.maxUnsent,
 		"max-unsent",

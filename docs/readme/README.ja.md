@@ -474,13 +474,13 @@ export INFLUXDB_TOKEN=your-api-token &&
 | `--influxdb-bucket <bucket>` |            | InfluxDB の bucket（`--influxdb` を使うときは必須）                                        |
 | `--influxdb-token <token>`   |            | InfluxDB の API トークン（`--influxdb` を使うときは必須。`INFLUXDB_TOKEN` でも設定できる） |
 | `--stats-interval <seconds>` | `10`       | OTLP や InfluxDB へ統計情報を送る頻度                                                      |
-| `--send-interval <seconds>`  | `5`        | たまったメトリクスを OTLP や InfluxDB へ送る頻度                                           |
+| `--send-interval <seconds>`  | `5`        | OTLP や InfluxDB へ送るまでの最長の待ち時間。バッチが埋まれば、その時点で送る              |
 | `--max-unsent <n>`           | `10000`    | 送り先のサーバーが落ちている間に保持する結果の最大数（`--json-url`/OTLP/Influx）           |
 | `--source-label <name>`      | ホスト名   | JSON イベントと送信するメトリクスに付けるマシン名                                          |
 
 > [!NOTE]
 > - 統計はプローブと一緒に送信されるため、`-i` が長いと遅れます。
-> - `--max-unsent` は結果 `10,000` 件につき最大で約 5 MB のメモリを使います。`--send-interval` を長くする場合は大きくしてください。そうしないと、古い結果から捨てられることがあります。
+> - `--max-unsent` は結果 `10,000` 件につき最大で約 5 MB のメモリを使います。より長い停止に備えるには大きくしてください。そうしないと、古い結果から捨てられることがあります。
 
 ### 待ち受け
 

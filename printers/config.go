@@ -29,7 +29,7 @@ type Config struct {
 	InfluxDBToken  string // InfluxDB API token, from the --influxdb-token flag or the INFLUXDB_TOKEN environment variable.
 
 	StatsInterval time.Duration // How often the run summary is sent to the OTLP endpoint or InfluxDB. Defaults to 10 seconds.
-	SendInterval  time.Duration // How often results are sent to the OTLP endpoint or InfluxDB. Defaults to 5 seconds.
+	SendInterval  time.Duration // The longest results wait before they are sent to the OTLP endpoint or InfluxDB. A full batch is sent sooner. Defaults to 5 seconds.
 	MaxUnsent     int           // The most results kept while the JSON server, OTLP endpoint or InfluxDB cannot be reached. Defaults to 10,000.
 	SourceLabel   string        // Names the machine tcping runs on in the metrics sent to the OTLP endpoint and InfluxDB. Defaults to the hostname.
 }

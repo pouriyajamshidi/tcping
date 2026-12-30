@@ -1,12 +1,16 @@
 package printers
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/pouriyajamshidi/tcping/v3/probe"
@@ -18,6 +22,8 @@ type queueRecorder struct {
 	mu      sync.Mutex
 	batches [][]int
 	errors  []string
+	// How many sends were tried, the failed ones included.
+	attempts int
 	// How many sends in a row fail with a "try again" before they work.
 	failures int
 }
@@ -25,6 +31,8 @@ type queueRecorder struct {
 func (r *queueRecorder) send(batch []int) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
+	r.attempts++
 
 	if r.failures > 0 {
 		r.failures--
@@ -48,6 +56,13 @@ func (r *queueRecorder) sent() []int {
 	defer r.mu.Unlock()
 
 	return slices.Concat(r.batches...)
+}
+
+func (r *queueRecorder) tried() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return r.attempts
 }
 
 // This is the whole point of the queue: a backend that takes its time must
@@ -140,24 +155,26 @@ func TestSendQueueTriesAgainAfterAFailure(t *testing.T) {
 // A backend that stays down must not make the queue grow forever, and losing
 // results is never done quietly.
 func TestSendQueueDropsTheOldestWhenFull(t *testing.T) {
-	r := &queueRecorder{}
-	q := newSendQueue(time.Hour, 1000, 3, r.send, r.printError)
-	defer q.close()
+	synctest.Test(t, func(t *testing.T) {
+		r := &queueRecorder{failures: 1}
+		q := newSendQueue(time.Hour, 1000, 3, r.send, r.printError)
 
-	for i := range 5 {
-		q.add(i)
-	}
-	q.flush()
+		for i := range 5 {
+			q.add(i)
+			synctest.Wait()
+		}
+		q.close()
 
-	// 0 and 1 are the oldest, so the rest starts at 2.
-	if got, want := r.sent(), []int{2, 3, 4}; !slices.Equal(got, want) {
-		t.Errorf("sent %v, want %v", got, want)
-	}
+		// 0 and 1 are the oldest, so the rest starts at 2.
+		if got, want := r.sent(), []int{2, 3, 4}; !slices.Equal(got, want) {
+			t.Errorf("sent %v, want %v", got, want)
+		}
 
-	want := []string{"the buffer of unsent results was full, so the 2 oldest were dropped"}
-	if !slices.Equal(r.errors, want) {
-		t.Errorf("errors = %q, want %q", r.errors, want)
-	}
+		want := []string{"the buffer of unsent results was full, so the 2 oldest were dropped"}
+		if !slices.Equal(r.errors, want) {
+			t.Errorf("errors = %q, want %q", r.errors, want)
+		}
+	})
 }
 
 // A queue that filled up while the backend was down goes out in requests of
@@ -165,12 +182,9 @@ func TestSendQueueDropsTheOldestWhenFull(t *testing.T) {
 func TestSendQueueSendsInBatches(t *testing.T) {
 	r := &queueRecorder{}
 	q := newSendQueue(time.Hour, 1000, 0, r.send, r.printError)
-	defer q.close()
 
-	for i := range 2*1000 + 1 {
-		q.add(i)
-	}
-	q.flush()
+	q.add(make([]int, 2*1000+1)...)
+	q.close()
 
 	var sizes []int
 	for _, batch := range r.batches {
@@ -180,6 +194,148 @@ func TestSendQueueSendsInBatches(t *testing.T) {
 	if want := []int{1000, 1000, 1}; !slices.Equal(sizes, want) {
 		t.Errorf("batch sizes = %v, want %v", sizes, want)
 	}
+}
+
+// Waiting for the interval with a full batch in line would only fill the
+// buffer and drop results a working backend could have taken. Time stands
+// still in here unless the test sleeps, so what is sent without a sleep did
+// not come from the interval.
+func TestSendQueueSendsAFullBatchRightAway(t *testing.T) {
+	tests := []struct {
+		name      string
+		batchSize int
+		maxUnsent int
+	}{
+		{name: "full batch", batchSize: 3, maxUnsent: 100},
+		{name: "buffer smaller than a batch", batchSize: 1000, maxUnsent: 3},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := &queueRecorder{}
+				q := newSendQueue(5*time.Second, tt.batchSize, tt.maxUnsent, r.send, r.printError)
+				defer q.close()
+
+				q.add(1)
+				q.add(2)
+				synctest.Wait()
+				if got := r.sent(); len(got) != 0 {
+					t.Errorf("sent %v before the batch was full", got)
+				}
+
+				q.add(3)
+				synctest.Wait()
+				if got, want := r.sent(), []int{1, 2, 3}; !slices.Equal(got, want) {
+					t.Errorf("sent %v once the batch was full, want %v", got, want)
+				}
+
+				// The next one is alone again, so it waits for the interval.
+				q.add(4)
+				time.Sleep(5*time.Second - time.Nanosecond)
+				synctest.Wait()
+				if got, want := r.sent(), []int{1, 2, 3}; !slices.Equal(got, want) {
+					t.Errorf("sent %v before the interval was over, want %v", got, want)
+				}
+
+				time.Sleep(time.Nanosecond)
+				synctest.Wait()
+				if got, want := r.sent(), []int{1, 2, 3, 4}; !slices.Equal(got, want) {
+					t.Errorf("sent %v after the interval, want %v", got, want)
+				}
+
+				if len(r.errors) != 0 {
+					t.Errorf("unexpected errors: %q", r.errors)
+				}
+			})
+		})
+	}
+}
+
+// A batch is always full while the backend is down. Trying again at every add
+// would mean a send and an error per probe.
+func TestSendQueueWaitsForTheIntervalAfterAFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := &queueRecorder{failures: 3}
+		q := newSendQueue(5*time.Second, 2, 0, r.send, r.printError)
+		defer q.close()
+
+		var added []int
+		add := func(n int) {
+			for range n {
+				added = append(added, len(added))
+				q.add(len(added) - 1)
+				synctest.Wait()
+			}
+		}
+
+		// The first full batch fails, and so do the next two intervals.
+		for i := range 3 {
+			add(10)
+			if got, want := r.tried(), i+1; got != want {
+				t.Fatalf("tried %d sends after %d intervals, want %d", got, i, want)
+			}
+
+			time.Sleep(5 * time.Second)
+			synctest.Wait()
+		}
+
+		// The third interval worked, which sends everything in order.
+		if got := r.sent(); !slices.Equal(got, added) {
+			t.Errorf("sent %v once the backend was back, want %v", got, added)
+		}
+
+		// From here on a full batch does not wait for the interval again.
+		add(2)
+		if got := r.sent(); !slices.Equal(got, added) {
+			t.Errorf("sent %v after the next full batch, want %v", got, added)
+		}
+	})
+}
+
+// A batch that fills up while a send is still going has nobody waiting for it
+// at that moment, and must not be left until the interval.
+func TestSendQueueSendsWhatFilledUpDuringASend(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := &queueRecorder{}
+		release := make(chan struct{})
+		q := newSendQueue(time.Hour, 2, 0, func(batch []int) bool {
+			<-release
+			return r.send(batch)
+		}, r.printError)
+		defer q.close()
+
+		q.add(1, 2)
+		synctest.Wait()
+		q.add(3)
+		q.add(4)
+		close(release)
+		synctest.Wait()
+
+		if got, want := r.sent(), []int{1, 2, 3, 4}; !slices.Equal(got, want) {
+			t.Errorf("sent %v, want %v", got, want)
+		}
+	})
+}
+
+// The same with adds landing at any point of a send, also right when it ends.
+// With a batch of one, anything still waiting is a wakeup that got lost.
+func TestSendQueueNeverMissesAFullBatch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := &queueRecorder{}
+		q := newSendQueue(time.Hour, 1, 0, r.send, r.printError)
+		defer q.close()
+
+		for i := range 10_000 {
+			go q.add(i)
+			go q.add(i)
+			synctest.Wait()
+
+			if got, want := r.tried(), 2*(i+1); got != want {
+				t.Fatalf("%d results were sent without waiting for the interval, want %d", got, want)
+			}
+		}
+	})
 }
 
 // The last probes and the final summary are still waiting when tcping exits,
@@ -259,6 +415,160 @@ func TestSendIntervalIsUsed(t *testing.T) {
 			case <-sent:
 			case <-time.After(3 * time.Second):
 				t.Error("nothing was sent within the interval")
+			}
+		})
+	}
+}
+
+// probeCounter stands in for the server of a printer. It counts the requests
+// it got and the probes in the ones it took.
+type probeCounter struct {
+	mu       sync.Mutex
+	marker   string // What is in a request exactly once per probe.
+	down     bool
+	requests int
+	probes   int
+}
+
+func (c *probeCounter) RoundTrip(req *http.Request) (*http.Response, error) {
+	body, err := io.ReadAll(req.Body)
+	if err != nil {
+		return nil, err
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.requests++
+	if c.down {
+		return nil, errors.New("the server is down")
+	}
+	c.probes += strings.Count(string(body), c.marker)
+
+	return &http.Response{StatusCode: http.StatusNoContent, Body: http.NoBody}, nil
+}
+
+func (c *probeCounter) setDown(down bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.down = down
+}
+
+func (c *probeCounter) counts() (requests, probes int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.requests, c.probes
+}
+
+// The printers that wait for an interval have to send a full batch before it
+// is over, and still ask a server that is down only once per interval.
+func TestFullBatchIsSentBeforeTheInterval(t *testing.T) {
+	const (
+		interval = 5 * time.Second
+		// Room for everything the test sends, so nothing is dropped.
+		maxUnsent = 100_000
+	)
+
+	tests := []struct {
+		name       string
+		marker     string
+		aBatch     int // Enough probes to fill a batch.
+		newPrinter func(t *testing.T, server *probeCounter) probe.Printer
+	}{
+		{
+			name:   "InfluxDB",
+			marker: "tcping_tcp,",
+			aBatch: 1000,
+			newPrinter: func(t *testing.T, server *probeCounter) probe.Printer {
+				cfg := influxDBTestConfig("http://localhost:8086")
+				cfg.SendInterval = interval
+				cfg.MaxUnsent = maxUnsent
+				p, err := NewInfluxDBPrinter(cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				p.client.Transport = server
+				return p
+			},
+		},
+		{
+			name:   "OTLP",
+			marker: `"tcping_probe_success"`,
+			aBatch: 250,
+			newPrinter: func(t *testing.T, server *probeCounter) probe.Printer {
+				p, err := NewOTLPPrinter(Config{OTLPURL: "http://localhost:4318", SendInterval: interval, MaxUnsent: maxUnsent})
+				if err != nil {
+					t.Fatal(err)
+				}
+				p.client.Transport = server
+				return p
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stderr := captureStderr(t, func() {
+				synctest.Test(t, func(t *testing.T) {
+					server := &probeCounter{marker: tt.marker}
+					printer := tt.newPrinter(t, server)
+
+					probed := 0
+					probeTimes := func(n int) {
+						for range n {
+							printer.PrintProbeSuccess(testStats())
+							probed++
+							synctest.Wait()
+						}
+					}
+
+					probeTimes(1)
+					if requests, _ := server.counts(); requests != 0 {
+						t.Error("a single probe was sent before the interval was over")
+					}
+
+					time.Sleep(interval)
+					synctest.Wait()
+					if _, probes := server.counts(); probes != probed {
+						t.Errorf("%d probes were sent after the interval, want %d", probes, probed)
+					}
+
+					probeTimes(tt.aBatch)
+					if _, probes := server.counts(); probes <= 1 {
+						t.Error("a full batch waited for the interval")
+					}
+
+					server.setDown(true)
+					before, _ := server.counts()
+					probeTimes(tt.aBatch)
+					for i := range 2 {
+						probeTimes(100)
+						if requests, _ := server.counts(); requests != before+i+1 {
+							t.Errorf("a server that is down got %d requests after %d intervals, want %d", requests-before, i, i+1)
+						}
+
+						if i == 1 {
+							server.setDown(false)
+						}
+						time.Sleep(interval)
+						synctest.Wait()
+					}
+					if _, probes := server.counts(); probes != probed {
+						t.Errorf("%d probes were sent once the server was back, want %d", probes, probed)
+					}
+
+					probeTimes(1)
+					printer.Shutdown(testStats())
+					if _, probes := server.counts(); probes != probed {
+						t.Errorf("%d probes were sent after the exit, want %d", probes, probed)
+					}
+				})
+			})
+
+			if got := strings.Count(stderr, "the server is down"); got != 2 {
+				t.Errorf("%d errors were printed, want one for each of the 2 failed sends: %q", got, stderr)
 			}
 		})
 	}

@@ -474,13 +474,13 @@ export INFLUXDB_TOKEN=your-api-token &&
 | `--influxdb-bucket <bucket>` |             | InfluxDB 버킷(`--influxdb`와 함께 쓸 때 필수)                                 |
 | `--influxdb-token <token>`   |             | InfluxDB API 토큰(`--influxdb`와 함께 쓸 때 필수, 또는 `INFLUXDB_TOKEN` 설정) |
 | `--stats-interval <seconds>` | `10`        | OTLP나 InfluxDB로 통계 요약을 보내는 주기                                     |
-| `--send-interval <seconds>`  | `5`         | 쌓아 둔 메트릭을 OTLP나 InfluxDB로 보내는 주기                                |
+| `--send-interval <seconds>`  | `5`         | OTLP나 InfluxDB로 보내기 전 최대 대기 시간, 배치가 차면 더 일찍 보냄          |
 | `--max-unsent <n>`           | `10000`     | 원격 서버가 다운된 동안 보관할 최대 결과 수(`--json-url`/OTLP/Influx)         |
 | `--source-label <name>`      | 호스트 이름 | JSON 이벤트와 원격 메트릭에 붙는 컴퓨터 이름                                  |
 
 > [!NOTE]
 > - 통계는 프로브와 함께 전송되므로 `-i`가 길면 늦어집니다.
-> - `--max-unsent`는 결과 `10,000`개당 최대 약 5 MB의 메모리를 씁니다. `--send-interval`이 길면 값을 늘리세요. 그러지 않으면 가장 오래된 결과부터 버려질 수 있습니다.
+> - `--max-unsent`는 결과 `10,000`개당 최대 약 5 MB의 메모리를 씁니다. 더 긴 장애에 대비하려면 값을 늘리세요. 그러지 않으면 가장 오래된 결과부터 버려질 수 있습니다.
 
 ### 수신 대기
 
