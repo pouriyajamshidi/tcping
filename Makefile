@@ -180,9 +180,13 @@ format:
 	@echo "[+] Formatting files"
 	@gofmt -l -w .
 
+# The Go fixes, vet and the linters run a second time as if on Windows.
+# Otherwise Go skips the _windows.go files and nothing in them is checked.
 fix:
 	@echo "[+] Applying Go fixes"
 	@go fix ./...
+	@echo "[+] Applying Go fixes for Windows"
+	@GOOS=windows go fix ./...
 
 # The two report-only halves of the above, which is what the gate runs so a
 # check never edits your files behind your back.
@@ -199,9 +203,10 @@ check-fix:
 	@echo "[+] Checking for outdated constructs"
 	@go fix -diff ./... || \
 		(echo "[-] Outdated constructs found, run 'make fix'"; exit 1)
+	@echo "[+] Checking for outdated constructs for Windows"
+	@GOOS=windows go fix -diff ./... || \
+		(echo "[-] Outdated constructs found, run 'make fix'"; exit 1)
 
-# These three run a second time as if on Windows. Otherwise Go skips the
-# _windows.go files and nothing in them is checked.
 vet:
 	@echo "[+] Running Go vet"
 	@go vet ./...
