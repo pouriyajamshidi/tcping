@@ -200,18 +200,26 @@ check-fix:
 	@go fix -diff ./... || \
 		(echo "[-] Outdated constructs found, run 'make fix'"; exit 1)
 
+# These three run a second time as if on Windows. Otherwise Go skips the
+# _windows.go files and nothing in them is checked.
 vet:
 	@echo "[+] Running Go vet"
 	@go vet ./...
+	@echo "[+] Running Go vet for Windows"
+	@GOOS=windows go vet ./...
 
 lint:
 	@echo "[+] Running Revive"
 	@go run github.com/mgechev/revive@$(REVIVE_VERSION) -config revive.toml -set_exit_status ./...
+	@echo "[+] Running Revive for Windows"
+	@go run -exec "env GOOS=windows" github.com/mgechev/revive@$(REVIVE_VERSION) -config revive.toml -set_exit_status ./...
 
 # "all" turns on the stylecheck and quickfix checks that are off by default.
 staticcheck:
 	@echo "[+] Running Staticcheck"
 	@go run honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION) -checks=all ./...
+	@echo "[+] Running Staticcheck for Windows"
+	@go run -exec "env GOOS=windows" honnef.co/go/tools/cmd/staticcheck@$(STATICCHECK_VERSION) -checks=all ./...
 
 # The race detector needs cgo, so it is turned back on for the tests only.
 # The builds stay static. This needs a C compiler, such as gcc, on the machine.
