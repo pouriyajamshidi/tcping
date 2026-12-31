@@ -3,9 +3,9 @@
 # below. Needs tmux on the PATH.
 #
 # The size is measured rather than guessed. A terminal cell is 0.667 by 1.318
-# times the font size, so 89 columns and 33 rows come out as the width and
-# height below, padding included. 89 columns is the summary's widest line, the
-# one carrying two timestamps, with one to spare, and the 33 rows are the
+# times the font size, so 78 columns and 33 rows come out as the width and
+# height below, padding included. 78 columns is the summary's widest line, the
+# one carrying two timestamps, with two to spare, and the 33 rows are the
 # probe's 24, the server's 8 and the divider between them, none of them spare.
 # The server's 8 are its command line, its 6 lines of output and the row the
 # cursor waits on: give it 7 and the command scrolls off the top.
@@ -19,8 +19,8 @@
 Set Shell "bash"
 Set FontSize 20
 Set Padding 30
-Set Width 1250
-Set Height 960
+Set Width 1105
+Set Height 930
 
 # Build the split off camera so the recording starts on two ready panes. The
 # panes run "bash --norc" with the recorder's prompt exported into them, so
