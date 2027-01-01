@@ -1,0 +1,51 @@
+#compdef tcping
+#
+# zsh completion for tcping
+#
+# Install by saving it as _tcping in a directory that is in your $fpath, e.g.:
+#   tcping --completions zsh | sudo tee /usr/share/zsh/site-functions/_tcping >/dev/null
+
+_arguments -s \
+	'-h[Show the available flags and exit]' \
+	'--version[Show the version and exit]' \
+	'-u[Check for updates and exit]' \
+	'--completions=[Print the completion script for a shell and exit]:shell:(bash zsh fish powershell)' \
+	'-c[Stop after <n> probes, regardless of the result]:count:' \
+	'-i[Interval between probes, in seconds]:seconds:' \
+	'-t[Time to wait for a response, in seconds. 0 means infinite]:seconds:' \
+	'(-6)-4[Only use IPv4 to initiate probes]' \
+	'(-4)-6[Only use IPv6 to initiate probes]' \
+	'-I[Interface name or IP address to initiate the probes from]:interface:_net_interfaces' \
+	'-r[Retry resolving the hostname after <n> failed probes]:count:' \
+	'--resolve-every-probe[Resolve the hostname before every probe instead of only at startup]' \
+	'--dns-server=[Custom DNS server IP to use, e.g. 1.1.1.1:53]:IP:' \
+	'--dns-timeout=[Time to wait for a DNS response, in seconds. 0 means infinite]:seconds:' \
+	'-D[Show a timestamp for each probe]' \
+	'--no-color[Do not colorize the output]' \
+	'--show-source-address[Show the source address and port used for the probes]' \
+	'--failures-only[Only show the failed probes]' \
+	'--no-stats[Do not show the statistics when the program exits]' \
+	'-v[Show all the details an HTTP(S) or UDP probe collects]' \
+	'-j[Output in JSON format]' \
+	'--pretty[Prettify the JSON output. No effect without -j or --json-url]' \
+	'--json-url=[Send the JSON output to an HTTP server instead of printing it]:URL:_urls' \
+	'--json-server[Do not probe. Print the JSON events posted to the given host and port]' \
+	'--csv=[Store the output in a CSV file]:file:_files' \
+	'--csv-no-timestamp[Use the --csv filename as it is, without a date/time suffix]' \
+	'--sqlite=[Store the output in a sqlite3 database]:file:_files' \
+	'--otlp=[Send the results to an OTLP HTTP endpoint]:URL:_urls' \
+	'--otlp-header=[Extra HTTP header for the OTLP endpoint]:header:' \
+	'--influxdb=[Write the results to an InfluxDB v2 or v3 server]:URL:_urls' \
+	'--influxdb-org=[InfluxDB organization to write to]:organization:' \
+	'--influxdb-bucket=[InfluxDB bucket to write to]:bucket:' \
+	'--influxdb-token=[InfluxDB API token]:token:' \
+	'--stats-interval=[How often to send the statistics to OTLP or InfluxDB, in seconds]:seconds:' \
+	'--send-interval=[Longest wait before sending the results to OTLP or InfluxDB, in seconds]:seconds:' \
+	'--max-unsent=[How many results to keep while the JSON, OTLP or InfluxDB server is down]:count:' \
+	'--source-label=[Name this machine in the metrics sent to OTLP or InfluxDB]:name:' \
+	'--insecure[Do not verify the certificate of an https:// target or proxy]' \
+	'--full-page[Download the whole page of an http(s):// target, so the time covers it]' \
+	'--proxy=[Send TCP and HTTP(S) probes through a proxy, e.g. http://proxy.example.com:3128]:URL:_urls' \
+	'--udp-server[Do not probe. Echo every received UDP datagram back to its sender]' \
+	'1:target:_hosts' \
+	'2:port:'

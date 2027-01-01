@@ -1,4 +1,4 @@
-name: "Close stale issues and PRs"
+name: "Close stale PRs"
 on:
   schedule:
     - cron: "30 23 * * *"
@@ -7,22 +7,25 @@ jobs:
   stale:
     runs-on: ubuntu-latest
     permissions:
-      issues: read
+      # lets it delete the state it saved in the Actions cache. Without this an
+      # old state stays forever, and everything listed in it is skipped.
+      actions: write
       pull-requests: write
     steps:
-      - uses: actions/stale@v10.2.0
+      - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           exempt-assignees: "pouriyajamshidi"
           exempt-pr-labels: "security"
-          exempt-issue-labels: "security"
+          # Issues are fine to remain open indefinitely - only PRs get
+          # marked stale and closed.
+          days-before-issue-stale: -1
           stale-pr-message: |
-            This pull request has been automatically marked as stale because it has not had recent activity.
-            It will be closed in 7 days if no further activity occurs.
-            Let's figure out how to push this issue forward together by commenting here.
+            This pull request has been automatically marked as stale because it has not had any recent activities.
+            It will be closed in 14 days if no further activity occurs.
 
             Thank you for your contribution!
           close-pr-message: |
-            This pull request has been automatically closed because it has not had recent activity or follow ups.
-          days-before-stale: 30
-          days-before-close: 7
+            This pull request has been automatically closed because it has not had any recent activities or follow ups.
+          days-before-pr-stale: 30
+          days-before-pr-close: 14

@@ -1,0 +1,62 @@
+name: Publish to winget
+
+# Opens a pull request against microsoft/winget-pkgs so "winget install
+# pj.tcping" picks up the new version on its own.
+#
+# Called by the release workflow once the release page exists and its
+# Windows zips are uploaded.
+#
+# Needs a WINGET_TOKEN secret: a classic personal access token with the
+# "public_repo" scope. wingetcreate uses it to fork microsoft/winget-pkgs
+# under your account and push the manifest branch there. The default
+# GITHUB_TOKEN cannot do that.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag to publish to winget, for example v3.0.0"
+        required: true
+        type: string
+  # for re-running by hand
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish to winget, for example v3.0.0"
+        required: true
+        type: string
+
+jobs:
+  manifest:
+    # wingetcreate is a Windows only tool
+    runs-on: windows-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Work out the tag and version
+        id: release
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          echo "tag=$TAG" >>"$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >>"$GITHUB_OUTPUT"
+
+      - name: Submit the manifest
+        shell: bash
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          base="https://github.com/${{ github.repository }}/releases/download/$TAG"
+          curl -fsSL -o wingetcreate.exe https://aka.ms/wingetcreate/latest
+          # The "|x64" and "|arm64" suffixes tell wingetcreate which installer
+          # entry each URL belongs to, so it does not have to guess from the
+          # file name.
+          ./wingetcreate.exe update pj.tcping \
+            --version "$VERSION" \
+            --urls "$base/tcping-windows-amd64.zip|x64" \
+                   "$base/tcping-windows-arm64.zip|arm64" \
+            --submit \
+            --token "$WINGET_TOKEN"

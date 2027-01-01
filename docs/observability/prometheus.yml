@@ -1,0 +1,6 @@
+global:
+  scrape_interval: 5s
+
+# Nothing to scrape: tcping data arrives over OTLP, either straight from
+# tcping or through Alloy's or the collector's remote write.
+scrape_configs: []

@@ -1,0 +1,29 @@
+name: Test
+
+on:
+  workflow_dispatch:
+  # Only master here. A pull request branch is already covered by the
+  # pull_request trigger below, so pushing to it would run the gate twice.
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build, lint and test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: "go.mod"
+          check-latest: true
+
+      - name: Run make check
+        run: make check
