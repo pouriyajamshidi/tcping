@@ -12,8 +12,11 @@
 ![Release](https://github.com/pouriyajamshidi/tcping/actions/workflows/release.yml/badge.svg)
 ![GitHub go.mod Go version](https://img.shields.io/github/go-mod/go-version/pouriyajamshidi/tcping)
 ![Latest release](https://img.shields.io/github/v/release/pouriyajamshidi/tcping)
+[![Sponsor](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86)](https://github.com/sponsors/pouriyajamshidi)
 
 A cross-platform ping program using `TCP`, `UDP` or `HTTP(S)` instead of `ICMP`, inspired by Linux's ping utility.
+
+If tcping saves you time, consider [sponsoring the project](https://github.com/sponsors/pouriyajamshidi).
 
 > [!TIP]
 > This document is also available in [中文](docs/readme/README.cn.md), [日本語](docs/readme/README.ja.md), [한국어](docs/readme/README.ko.md), [فارسی](docs/readme/README.fa.md), [Deutsch](docs/readme/README.de.md), [Français](docs/readme/README.fr.md), [Nederlands](docs/readme/README.nl.md) and [Español](docs/readme/README.es.md).
@@ -521,6 +524,10 @@ If tcping is useful to you, consider sharing it or supporting the project:
 
 - Buy me a coffee: [![Buy Me A Coffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/pouriyajamshidi)
 - GitHub Sponsors: [![Sponsor](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86)](https://github.com/sponsors/pouriyajamshidi)
+
+### Sponsors
+
+Using tcping at work? [Sponsor at the company tier](https://github.com/sponsors/pouriyajamshidi) to have your company logo shown here.
 
 ## License
 
