@@ -18,14 +18,15 @@ A cross-platform ping program using `TCP`, `UDP` or `HTTP(S)` instead of `ICMP`,
 > [!TIP]
 > This document is also available in [中文](docs/readme/README.cn.md), [日本語](docs/readme/README.ja.md), [한국어](docs/readme/README.ko.md), [فارسی](docs/readme/README.fa.md), [Deutsch](docs/readme/README.de.md), [Français](docs/readme/README.fr.md), [Nederlands](docs/readme/README.nl.md) and [Español](docs/readme/README.es.md).
 
-- Works like `ping` when `ICMP` is blocked, probing over `TCP`, `HTTP(S)` or `UDP`.
+- Works like `ping` when `ICMP` is blocked, leveraging `TCP`, `HTTP(S)` or `UDP`.
 - Reports packet loss, latency stats (min, avg, max, stddev), and the longest uptime and downtime.
 - Press `Enter` at any time to print stats without stopping the program.
 - Outputs in **colored**, **plain**, **JSON**, **CSV** or **sqlite3**, or sends metrics to **OTLP** (Prometheus, Grafana Alloy, OpenTelemetry Collector) and **InfluxDB**.
 - Inspects `HTTP(S)` status codes, TLS version and cipher, certificate expiry, and connect/TLS/first-byte timings.
-- Re-resolves hostnames after failures (`-r`) or on every probe (`--resolve-every-probe`) with lookup timings, useful for testing DNS load balancing and GSLB.
+- Retries hostname resolution after failures (`-r`) or on every probe (`--resolve-every-probe`) with lookup timings, useful for testing DNS load balancing and GSLB.
 - Lets you pick the source interface, timeout, interval, DNS server, proxy, and `IPv4` or `IPv6`.
-- Numbers _successful_ and _unsuccessful_ probes separately so totals are clear at a glance.
+- Provides detailed reporting of all _successful_ and _unsuccessful_ events during its run.
+- Auto-completions for available flags and interfaces
 
 ---
 
@@ -132,17 +133,17 @@ A cross-platform ping program using `TCP`, `UDP` or `HTTP(S)` instead of `ICMP`,
 
 ## Download and Installation
 
-| Platform             | Install                                                                                               |
-| -------------------- | ----------------------------------------------------------------------------------------------------- |
-| Windows              | `winget install pj.tcping`                                                                            |
-| macOS                | `brew install pouriyajamshidi/tap/tcping`                                                             |
-| Linux                | [Package repositories](#linux-package-repositories), one-line install, or package files below         |
-| BSD                  | Prebuilt binary from the [releases page](https://github.com/pouriyajamshidi/tcping/releases/latest/)  |
-| Nix                  | `nix profile install github:pouriyajamshidi/tcping`                                                   |
-| Docker               | `docker run -it pouriyajamshidi/tcping example.com 443`                                               |
-| Go (`1.27.5+`)       | `go install github.com/pouriyajamshidi/tcping/v3@latest`                                              |
+| Platform       | Install                                                                                              |
+| -------------- | ---------------------------------------------------------------------------------------------------- |
+| Windows        | `winget install pj.tcping`                                                                           |
+| macOS          | `brew install pouriyajamshidi/tap/tcping`                                                            |
+| Linux          | [Package repositories](#linux-package-repositories), one-line install, or package files below        |
+| BSD            | Prebuilt binary from the [releases page](https://github.com/pouriyajamshidi/tcping/releases/latest/) |
+| Nix            | `nix profile install github:pouriyajamshidi/tcping`                                                  |
+| Docker         | `docker run -it pouriyajamshidi/tcping example.com 443`                                              |
+| Go (`1.27.5+`) | `go install github.com/pouriyajamshidi/tcping/v3@latest`                                             |
 
-Static binaries for `amd64` and `arm64` are on the [releases page](https://github.com/pouriyajamshidi/tcping/releases/latest/).
+Static binaries for all platforms and architectures are on the [releases page](https://github.com/pouriyajamshidi/tcping/releases/latest/).
 
 > [!NOTE]
 > On Windows, `--sqlite` is not supported, and Windows Defender may show a false positive (common for Go binaries; see the [Go FAQ](https://go.dev/doc/faq#virus)).
@@ -265,19 +266,26 @@ make build   # places the binary in build/
 Homebrew, Nix, and the Linux packages install completions for you. Otherwise, generate them with `--completions <shell>` and restart your shell:
 
 - **bash:**
+
   ```bash
   tcping --completions bash | sudo tee /usr/share/bash-completion/completions/tcping >/dev/null
   ```
+
 - **zsh:**
+
   ```bash
   tcping --completions zsh | sudo tee /usr/share/zsh/site-functions/_tcping >/dev/null
   ```
+
 - **fish:**
+
   ```bash
   mkdir -p ~/.config/fish/completions &&
     tcping --completions fish > ~/.config/fish/completions/tcping.fish
   ```
+
 - **PowerShell** (single-dash flags need PowerShell 7):
+
   ```powershell
   New-Item -ItemType Directory -Force (Split-Path $PROFILE) | Out-Null
   Add-Content $PROFILE "tcping --completions powershell | Out-String | Invoke-Expression"
@@ -412,34 +420,34 @@ Flags can go before or after the target, with one or two dashes (`-c 5` and `--c
 
 ### Probing
 
-| Flag            | Default          | Description                                                           |
-| --------------- | ---------------- | --------------------------------------------------------------------- |
-| `-c <n>`        | no limit         | Stop after `<n>` probes                                               |
-| `-i <seconds>`  | `1`              | Interval between probes (decimals allowed, e.g. `0.5`)                |
-| `-t <seconds>`  | `1` (`3` HTTP/S) | Timeout per probe (`0` for infinite)                                  |
-| `-4`            |                  | Force IPv4                                                            |
-| `-6`            |                  | Force IPv6                                                            |
-| `-I <name\|IP>` |                  | Source interface name or IP address for probes and DNS                |
-| `--proxy <URL>` |                  | Proxy URL for TCP and HTTP(S) (`http`, `https`, `socks5`, `socks5h`)  |
+| Flag            | Default          | Description                                                          |
+| --------------- | ---------------- | -------------------------------------------------------------------- |
+| `-c <n>`        | no limit         | Stop after `<n>` probes                                              |
+| `-i <seconds>`  | `1`              | Interval between probes (decimals allowed, e.g. `0.5`)               |
+| `-t <seconds>`  | `1` (`3` HTTP/S) | Timeout per probe (`0` for infinite)                                 |
+| `-4`            |                  | Force IPv4                                                           |
+| `-6`            |                  | Force IPv6                                                           |
+| `-I <name\|IP>` |                  | Source interface name or IP address for probes and DNS               |
+| `--proxy <URL>` |                  | Proxy URL for TCP and HTTP(S) (`http`, `https`, `socks5`, `socks5h`) |
 
 > [!TIP]
 > Without `-4` or `-6`, tcping picks a reachable address family automatically. With `-I`, the interface's address family wins.
 
 ### Name resolution
 
-| Flag                      | Default | Description                                                 |
-| ------------------------- | ------- | ----------------------------------------------------------- |
-| `-r <n>`                  | never   | Re-resolve hostname after `<n>` consecutive failures        |
-| `--resolve-every-probe`   |         | Resolve hostname before every probe (overrides `-r`)        |
-| `--dns-server <IP>`       | system  | Custom DNS server (`IP`, `IP:port` or `[IPv6]:port`)        |
-| `--dns-timeout <seconds>` | `2`     | DNS lookup timeout (`0` for infinite)                       |
+| Flag                      | Default | Description                                          |
+| ------------------------- | ------- | ---------------------------------------------------- |
+| `-r <n>`                  | never   | Re-resolve hostname after `<n>` consecutive failures |
+| `--resolve-every-probe`   |         | Resolve hostname before every probe (overrides `-r`) |
+| `--dns-server <IP>`       | system  | Custom DNS server (`IP`, `IP:port` or `[IPv6]:port`) |
+| `--dns-timeout <seconds>` | `2`     | DNS lookup timeout (`0` for infinite)                |
 
 ### HTTP(S)
 
-| Flag           | Default | Description                                                        |
-| -------------- | ------- | ------------------------------------------------------------------ |
-| `--insecure`   |         | Skip TLS certificate checks for `https://` targets and proxies     |
-| `--full-page`  |         | Download the full HTTP(S) response body (linked assets not fetched)|
+| Flag          | Default | Description                                                         |
+| ------------- | ------- | ------------------------------------------------------------------- |
+| `--insecure`  |         | Skip TLS certificate checks for `https://` targets and proxies      |
+| `--full-page` |         | Download the full HTTP(S) response body (linked assets not fetched) |
 
 ### Terminal output
 
@@ -454,31 +462,32 @@ Flags can go before or after the target, with one or two dashes (`-c 5` and `--c
 
 ### File and JSON output
 
-| Flag                 | Default | Description                                                 |
-| -------------------- | ------- | ----------------------------------------------------------- |
-| `-j`                 |         | Output as JSON                                              |
-| `--pretty`           |         | Pretty-print JSON (requires `-j` or `--json-url`)           |
-| `--json-url <URL>`   |         | `POST` each JSON event to an HTTP server                    |
-| `--csv <file>`       |         | Save probes to CSV (stats get a `_stats` suffix)            |
-| `--csv-no-timestamp` |         | Omit date/time suffix from `--csv` filename                 |
-| `--sqlite <file>`    |         | Save output to a sqlite3 database (not available on Windows)|
+| Flag                 | Default | Description                                                  |
+| -------------------- | ------- | ------------------------------------------------------------ |
+| `-j`                 |         | Output as JSON                                               |
+| `--pretty`           |         | Pretty-print JSON (requires `-j` or `--json-url`)            |
+| `--json-url <URL>`   |         | `POST` each JSON event to an HTTP server                     |
+| `--csv <file>`       |         | Save probes to CSV (stats get a `_stats` suffix)             |
+| `--csv-no-timestamp` |         | Omit date/time suffix from `--csv` filename                  |
+| `--sqlite <file>`    |         | Save output to a sqlite3 database (not available on Windows) |
 
 ### Metrics
 
-| Flag                         | Default  | Description                                                                   |
-| ---------------------------- | -------- | ----------------------------------------------------------------------------- |
-| `--otlp <URL>`               |          | Send metrics to an OTLP HTTP endpoint                                         |
-| `--otlp-header <header>`     |          | Extra OTLP header as `"Name: value"` (or set `OTLP_HEADER`)                   |
-| `--influxdb <URL>`           |          | Write metrics to an InfluxDB v2 or v3 server                                  |
-| `--influxdb-org <org>`       |          | InfluxDB organization (required with `--influxdb`)                            |
-| `--influxdb-bucket <bucket>` |          | InfluxDB bucket (required with `--influxdb`)                                  |
-| `--influxdb-token <token>`   |          | InfluxDB API token (required with `--influxdb`; or set `INFLUXDB_TOKEN`)      |
-| `--stats-interval <seconds>` | `10`     | How often to send summary stats to OTLP or InfluxDB                           |
-| `--send-interval <seconds>`  | `5`      | Longest wait before sending to OTLP or InfluxDB, a full batch goes sooner     |
-| `--max-unsent <n>`           | `10000`  | Max buffered results when the remote server is down (`--json-url`/OTLP/Influx)|
-| `--source-label <name>`      | hostname | Machine name attached to JSON events and remote metrics                       |
+| Flag                         | Default  | Description                                                                    |
+| ---------------------------- | -------- | ------------------------------------------------------------------------------ |
+| `--otlp <URL>`               |          | Send metrics to an OTLP HTTP endpoint                                          |
+| `--otlp-header <header>`     |          | Extra OTLP header as `"Name: value"` (or set `OTLP_HEADER`)                    |
+| `--influxdb <URL>`           |          | Write metrics to an InfluxDB v2 or v3 server                                   |
+| `--influxdb-org <org>`       |          | InfluxDB organization (required with `--influxdb`)                             |
+| `--influxdb-bucket <bucket>` |          | InfluxDB bucket (required with `--influxdb`)                                   |
+| `--influxdb-token <token>`   |          | InfluxDB API token (required with `--influxdb`; or set `INFLUXDB_TOKEN`)       |
+| `--stats-interval <seconds>` | `10`     | How often to send summary stats to OTLP or InfluxDB                            |
+| `--send-interval <seconds>`  | `5`      | Longest wait before sending to OTLP or InfluxDB, a full batch goes sooner      |
+| `--max-unsent <n>`           | `10000`  | Max buffered results when the remote server is down (`--json-url`/OTLP/Influx) |
+| `--source-label <name>`      | hostname | Machine name attached to JSON events and remote metrics                        |
 
 > [!NOTE]
+>
 > - Statistics are sent along with a probe, so a long `-i` delays them.
 > - `--max-unsent` takes up to about 5 MB of memory per `10,000` results. Raise it to cover longer outages, or the oldest results may be dropped.
 
@@ -491,11 +500,11 @@ Flags can go before or after the target, with one or two dashes (`-c 5` and `--c
 
 ### General
 
-| Flag                    | Default | Description                                        |
-| ----------------------- | ------- | -------------------------------------------------- |
-| `-h`                    |         | Show help and exit                                 |
-| `--version`             |         | Show version and exit                              |
-| `-u`                    |         | Check for updates and exit                         |
+| Flag                    | Default | Description                                             |
+| ----------------------- | ------- | ------------------------------------------------------- |
+| `-h`                    |         | Show help and exit                                      |
+| `--version`             |         | Show version and exit                                   |
+| `-u`                    |         | Check for updates and exit                              |
 | `--completions <shell>` |         | Print completions (`bash`, `zsh`, `fish`, `powershell`) |
 
 ---
