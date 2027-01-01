@@ -12,8 +12,11 @@
 ![Release](https://github.com/pouriyajamshidi/tcping/actions/workflows/release.yml/badge.svg)
 ![GitHub go.mod Go version](https://img.shields.io/github/go-mod/go-version/pouriyajamshidi/tcping)
 ![Latest release](https://img.shields.io/github/v/release/pouriyajamshidi/tcping)
+[![Sponsor](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86)](https://github.com/sponsors/pouriyajamshidi)
 
 `ICMP` の代わりに `TCP`、`UDP`、`HTTP(S)` を使う、Linux の ping ツールにヒントを得たクロスプラットフォームの ping プログラムです。
+
+tcping で時間を節約できたら、[プロジェクトのスポンサーになる](https://github.com/sponsors/pouriyajamshidi)こともご検討ください。
 
 > [!TIP]
 > このドキュメントは [English](../../README.md)、[中文](README.cn.md)、[한국어](README.ko.md)、[فارسی](README.fa.md)、[Deutsch](README.de.md)、[Français](README.fr.md)、[Nederlands](README.nl.md)、[Español](README.es.md) でも読めます。
@@ -25,7 +28,8 @@
 - `HTTP(S)` のステータスコード、TLS のバージョンと暗号スイート、証明書の有効期限、そして接続、TLS、最初のバイトまでの時間を調べます。
 - 失敗の後（`-r`）やプローブのたびに（`--resolve-every-probe`）ホスト名を再解決し、問い合わせにかかった時間も表示します。DNS ロードバランシングや GSLB のテストに便利です。
 - 送信元インターフェース、タイムアウト、間隔、DNS サーバー、プロキシ、`IPv4` か `IPv6` かを選べます。
-- _成功_ したプローブと _失敗した_ プローブを別々に数えるので、合計がひと目で分かります。
+- 実行中のすべての _成功_ および _失敗_ したイベントを詳しくレポートします。
+- 利用可能なフラグやインターフェースの自動補完に対応しています。
 
 ---
 
@@ -142,7 +146,7 @@
 | Docker           | `docker run -it pouriyajamshidi/tcping example.com 443`                                          |
 | Go (`1.27.5+`)   | `go install github.com/pouriyajamshidi/tcping/v3@latest`                                         |
 
-`amd64` と `arm64` の静的バイナリは[リリースページ](https://github.com/pouriyajamshidi/tcping/releases/latest/)にあります。
+すべてのプラットフォームとアーキテクチャ向けの静的バイナリは[リリースページ](https://github.com/pouriyajamshidi/tcping/releases/latest/)にあります。
 
 > [!NOTE]
 > Windows では `--sqlite` を使えません。また、Windows Defender が誤検知することがあります（Go のバイナリではよくあることです。[Go の FAQ](https://go.dev/doc/faq#virus) を見てください）。
@@ -512,6 +516,10 @@ tcping が役に立ったら、ほかの人に紹介したり、プロジェク�
 
 - コーヒーをおごる: [![Buy Me A Coffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/pouriyajamshidi)
 - GitHub スポンサー: [![Sponsor](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86)](https://github.com/sponsors/pouriyajamshidi)
+
+### スポンサー
+
+仕事で tcping を使っていますか？[企業向けティアでスポンサー](https://github.com/sponsors/pouriyajamshidi)になると、ここに会社のロゴを掲載できます。
 
 ## ライセンス
 

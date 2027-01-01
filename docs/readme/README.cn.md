@@ -12,8 +12,11 @@
 ![Release](https://github.com/pouriyajamshidi/tcping/actions/workflows/release.yml/badge.svg)
 ![GitHub go.mod Go version](https://img.shields.io/github/go-mod/go-version/pouriyajamshidi/tcping)
 ![Latest release](https://img.shields.io/github/v/release/pouriyajamshidi/tcping)
+[![Sponsor](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86)](https://github.com/sponsors/pouriyajamshidi)
 
 一个跨平台的 ping 程序，使用 `TCP`、`UDP` 或 `HTTP(S)` 代替 `ICMP`，灵感来自 Linux 的 ping 工具。
+
+如果 tcping 为您节省了时间，欢迎[赞助此项目](https://github.com/sponsors/pouriyajamshidi)。
 
 > [!TIP]
 > 本文档也提供 [English](../../README.md)、[日本語](README.ja.md)、[한국어](README.ko.md)、[فارسی](README.fa.md)、[Deutsch](README.de.md)、[Français](README.fr.md)、[Nederlands](README.nl.md)、[Español](README.es.md) 版本。
@@ -25,7 +28,8 @@
 - 检查 `HTTP(S)` 状态码、TLS 版本和加密套件、证书到期时间，以及连接、TLS 和首字节耗时。
 - 在失败后（`-r`）或每次探测时（`--resolve-every-probe`）重新解析主机名，并显示查询耗时，适用于测试 DNS 负载均衡和 GSLB。
 - 可以选择来源接口、超时、间隔、DNS 服务器、代理，以及 `IPv4` 或 `IPv6`。
-- 分别为 _成功_ 和 _不成功_ 的探测编号，因此总数一目了然。
+- 在运行期间详细报告所有 _成功_ 和 _不成功_ 的事件。
+- 支持可用标志和网络接口的自动补全。
 
 ---
 
@@ -142,7 +146,7 @@
 | Docker         | `docker run -it pouriyajamshidi/tcping example.com 443`                                    |
 | Go (`1.27.5+`) | `go install github.com/pouriyajamshidi/tcping/v3@latest`                                   |
 
-`amd64` 和 `arm64` 的静态可执行文件位于[发布页面](https://github.com/pouriyajamshidi/tcping/releases/latest/)。
+所有平台和架构的静态可执行文件都位于[发布页面](https://github.com/pouriyajamshidi/tcping/releases/latest/)。
 
 > [!NOTE]
 > Windows 上不支持 `--sqlite`，而且 Windows Defender 可能会误报（这在 Go 程序中很常见，请参阅 [Go 常见问题](https://go.dev/doc/faq#virus)）。
@@ -512,6 +516,10 @@ export INFLUXDB_TOKEN=your-api-token &&
 
 - 请我喝杯咖啡：[![Buy Me A Coffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/pouriyajamshidi)
 - GitHub 赞助：[![Sponsor](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86)](https://github.com/sponsors/pouriyajamshidi)
+
+### 赞助商
+
+在工作中使用 tcping 吗？[通过企业档位赞助](https://github.com/sponsors/pouriyajamshidi)，即可在此处展示您的公司徽标。
 
 ## 许可证
 

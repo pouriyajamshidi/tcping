@@ -12,8 +12,11 @@
 ![Release](https://github.com/pouriyajamshidi/tcping/actions/workflows/release.yml/badge.svg)
 ![GitHub go.mod Go version](https://img.shields.io/github/go-mod/go-version/pouriyajamshidi/tcping)
 ![Latest release](https://img.shields.io/github/v/release/pouriyajamshidi/tcping)
+[![Sponsor](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86)](https://github.com/sponsors/pouriyajamshidi)
 
 Un programa ping multiplataforma que usa `TCP`, `UDP` o `HTTP(S)` en lugar de `ICMP`, inspirado en la utilidad ping de Linux.
+
+Si tcping te ahorra tiempo, considera [patrocinar el proyecto](https://github.com/sponsors/pouriyajamshidi).
 
 > [!TIP]
 > Este documento también está disponible en [English](../../README.md), [中文](README.cn.md), [日本語](README.ja.md), [한국어](README.ko.md), [فارسی](README.fa.md), [Deutsch](README.de.md), [Français](README.fr.md) y [Nederlands](README.nl.md).
@@ -25,7 +28,8 @@ Un programa ping multiplataforma que usa `TCP`, `UDP` o `HTTP(S)` en lugar de `I
 - Examina los códigos de estado `HTTP(S)`, la versión de TLS y el cifrado, la caducidad del certificado y los tiempos de conexión, de TLS y del primer byte.
 - Vuelve a resolver los nombres de host tras los fallos (`-r`) o en cada sondeo (`--resolve-every-probe`) e indica cuánto tarda cada resolución. Útil para probar el balanceo de carga por DNS y GSLB.
 - Te deja elegir la interfaz de origen, el tiempo de espera, el intervalo, el servidor DNS, el proxy e `IPv4` o `IPv6`.
-- Numera por separado los sondeos _correctos_ y los _fallidos_, para ver los totales de un vistazo.
+- Ofrece informes detallados de todos los eventos _correctos_ y _fallidos_ durante su ejecución.
+- Autocompletado para las opciones y las interfaces disponibles.
 
 ---
 
@@ -142,7 +146,7 @@ Un programa ping multiplataforma que usa `TCP`, `UDP` o `HTTP(S)` en lugar de `I
 | Docker         | `docker run -it pouriyajamshidi/tcping example.com 443`                                                                      |
 | Go (`1.27.5+`) | `go install github.com/pouriyajamshidi/tcping/v3@latest`                                                                     |
 
-Los binarios estáticos para `amd64` y `arm64` están en la [página de versiones](https://github.com/pouriyajamshidi/tcping/releases/latest/).
+Los binarios estáticos para todas las plataformas y arquitecturas están en la [página de versiones](https://github.com/pouriyajamshidi/tcping/releases/latest/).
 
 > [!NOTE]
 > En Windows no se admite `--sqlite`, y Windows Defender puede dar un falso positivo (algo común en los binarios de Go; consulta las [preguntas frecuentes de Go](https://go.dev/doc/faq#virus)).
@@ -512,6 +516,10 @@ Si tcping te resulta útil, puedes compartirlo o apoyar el proyecto:
 
 - Invítame a un café: [![Buy Me A Coffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/pouriyajamshidi)
 - GitHub Sponsors: [![Sponsor](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86)](https://github.com/sponsors/pouriyajamshidi)
+
+### Patrocinadores
+
+¿Usas tcping en el trabajo? [Patrocina en el nivel de empresa](https://github.com/sponsors/pouriyajamshidi) para que el logotipo de tu empresa aparezca aquí.
 
 ## Licencia
 

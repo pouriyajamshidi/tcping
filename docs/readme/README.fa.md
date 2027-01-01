@@ -12,8 +12,11 @@
 ![Release](https://github.com/pouriyajamshidi/tcping/actions/workflows/release.yml/badge.svg)
 ![GitHub go.mod Go version](https://img.shields.io/github/go-mod/go-version/pouriyajamshidi/tcping)
 ![Latest release](https://img.shields.io/github/v/release/pouriyajamshidi/tcping)
+[![Sponsor](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86)](https://github.com/sponsors/pouriyajamshidi)
 
 یک برنامه‌ی ping چندسکویی که به جای `ICMP` از `TCP`، `UDP` یا `HTTP(S)` استفاده می‌کند و از ابزار ping در لینوکس الهام گرفته است.
+
+اگر tcping در وقت شما صرفه‌جویی می‌کند، [حمایت مالی از پروژه](https://github.com/sponsors/pouriyajamshidi) را در نظر بگیرید.
 
 > [!TIP]
 > این سند به زبان‌های [English](../../README.md)، [中文](README.cn.md)، [日本語](README.ja.md)، [한국어](README.ko.md)، [Deutsch](README.de.md)، [Français](README.fr.md)، [Nederlands](README.nl.md) و [Español](README.es.md) هم موجود است.
@@ -25,7 +28,8 @@
 - کد وضعیت `HTTP(S)`، نسخه‌ی TLS و cipher، تاریخ انقضای گواهی و زمان‌های اتصال، TLS و اولین بایت را بررسی می‌کند.
 - نام میزبان را پس از شکست‌ها (`-r`) یا در هر probe (`--resolve-every-probe`) دوباره resolve می‌کند و زمان هر جستجو را نشان می‌دهد. برای آزمایش توزیع بار DNS و GSLB مفید است.
 - به شما اجازه می‌دهد رابط مبدأ، timeout، فاصله‌ی زمانی، سرور DNS، proxy و `IPv4` یا `IPv6` را انتخاب کنید.
-- probeهای _موفق_ و _ناموفق_ را جدا از هم شماره‌گذاری می‌کند، بنابراین جمع‌ها با یک نگاه روشن هستند.
+- گزارش دقیقی از تمام رویدادهای _موفق_ و _ناموفق_ در طول اجرا ارائه می‌دهد.
+- تکمیل خودکار برای پارامترها و رابط‌های شبکه‌ی موجود.
 
 ---
 
@@ -142,7 +146,7 @@
 | Docker         | `docker run -it pouriyajamshidi/tcping example.com 443`                                                      |
 | Go (`1.27.5+`) | `go install github.com/pouriyajamshidi/tcping/v3@latest`                                                     |
 
-فایل‌های اجرایی ایستا برای `amd64` و `arm64` در [صفحه‌ی انتشارها](https://github.com/pouriyajamshidi/tcping/releases/latest/) قرار دارند.
+فایل‌های اجرایی ایستا برای همه‌ی سکوها و معماری‌ها در [صفحه‌ی انتشارها](https://github.com/pouriyajamshidi/tcping/releases/latest/) قرار دارند.
 
 > [!NOTE]
 > روی ویندوز `--sqlite` پشتیبانی نمی‌شود و ممکن است Windows Defender هشدار اشتباه بدهد (برای برنامه‌های Go رایج است؛ [پرسش‌های متداول Go](https://go.dev/doc/faq#virus) را ببینید).
@@ -512,6 +516,10 @@ export INFLUXDB_TOKEN=your-api-token &&
 
 - یک قهوه برایم بخرید: [![Buy Me A Coffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/pouriyajamshidi)
 - GitHub Sponsors: [![Sponsor](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86)](https://github.com/sponsors/pouriyajamshidi)
+
+### حامیان مالی
+
+در محل کار از tcping استفاده می‌کنید؟ [در سطح شرکتی حمایت کنید](https://github.com/sponsors/pouriyajamshidi) تا لوگوی شرکت شما در اینجا نمایش داده شود.
 
 ## مجوز
 

@@ -12,8 +12,11 @@
 ![Release](https://github.com/pouriyajamshidi/tcping/actions/workflows/release.yml/badge.svg)
 ![GitHub go.mod Go version](https://img.shields.io/github/go-mod/go-version/pouriyajamshidi/tcping)
 ![Latest release](https://img.shields.io/github/v/release/pouriyajamshidi/tcping)
+[![Sponsor](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86)](https://github.com/sponsors/pouriyajamshidi)
 
 `ICMP` 대신 `TCP`, `UDP`, `HTTP(S)`를 사용하는 크로스 플랫폼 ping 프로그램으로, Linux의 ping 유틸리티에서 영감을 받았습니다.
+
+tcping이 시간을 절약해 준다면 [프로젝트 후원하기](https://github.com/sponsors/pouriyajamshidi)를 고려해 보세요.
 
 > [!TIP]
 > 이 문서는 [English](../../README.md), [中文](README.cn.md), [日本語](README.ja.md), [فارسی](README.fa.md), [Deutsch](README.de.md), [Français](README.fr.md), [Nederlands](README.nl.md), [Español](README.es.md)로도 볼 수 있습니다.
@@ -25,7 +28,8 @@
 - `HTTP(S)` 상태 코드, TLS 버전과 암호 스위트, 인증서 만료일, 그리고 연결, TLS, 첫 바이트까지의 시간을 살펴봅니다.
 - 실패한 뒤(`-r`)나 모든 프로브마다(`--resolve-every-probe`) 호스트 이름을 다시 해석하고 조회에 걸린 시간을 보여 줍니다. DNS 로드 밸런싱과 GSLB를 테스트하는 데 유용합니다.
 - 출발 인터페이스, 타임아웃, 간격, DNS 서버, 프록시, 그리고 `IPv4`나 `IPv6`를 고를 수 있습니다.
-- _성공한_ 프로브와 _실패한_ 프로브를 따로 세므로 합계를 한눈에 볼 수 있습니다.
+- 실행 중 발생한 모든 _성공_ 및 _실패_ 이벤트에 대한 자세한 보고서를 제공합니다.
+- 사용 가능한 플래그와 인터페이스에 대한 자동 완성을 지원합니다.
 
 ---
 
@@ -142,7 +146,7 @@
 | Docker         | `docker run -it pouriyajamshidi/tcping example.com 443`                                       |
 | Go (`1.27.5+`) | `go install github.com/pouriyajamshidi/tcping/v3@latest`                                      |
 
-`amd64`와 `arm64`용 정적 바이너리는 [릴리스 페이지](https://github.com/pouriyajamshidi/tcping/releases/latest/)에 있습니다.
+모든 플랫폼과 아키텍처용 정적 바이너리는 [릴리스 페이지](https://github.com/pouriyajamshidi/tcping/releases/latest/)에 있습니다.
 
 > [!NOTE]
 > Windows에서는 `--sqlite`를 지원하지 않으며, Windows Defender가 잘못 탐지할 수 있습니다(Go 바이너리에서는 흔한 일입니다. [Go FAQ](https://go.dev/doc/faq#virus)를 참고하세요).
@@ -512,6 +516,10 @@ tcping이 유용하다면 주변에 공유하거나 프로젝트를 후원해 �
 
 - 커피 한 잔 사 주기: [![Buy Me A Coffee](https://www.buymeacoffee.com/assets/img/custom_images/orange_img.png)](https://www.buymeacoffee.com/pouriyajamshidi)
 - GitHub 스폰서: [![Sponsor](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86)](https://github.com/sponsors/pouriyajamshidi)
+
+### 스폰서
+
+직장에서 tcping을 사용하고 계신가요? [기업 등급으로 후원](https://github.com/sponsors/pouriyajamshidi)하시면 여기에 회사 로고를 표시해 드립니다.
 
 ## 라이선스
 
