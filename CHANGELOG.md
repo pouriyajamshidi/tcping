@@ -1,6 +1,6 @@
 # Changelog
 
-## v3.0.0 - Unreleased (Work in progress)
+## v3.0.0 - 2027-01-01
 
 - build (breaking): remove sqlite3 support from Windows binaries
 - build (breaking): Go `1.27.5` is now the minimum version required to build tcping
